@@ -1,0 +1,319 @@
+-- Launch hardening for a database that already has StockFlow.
+-- Safe to run in the Supabase SQL Editor. schema.sql includes the same rules and is also safe to re-run.
+
+alter table public.profiles add column if not exists setup_complete boolean not null default false;
+
+grant select, insert on public.movements to authenticated;
+revoke update, delete on public.movements from authenticated, anon, public;
+
+drop policy if exists movements_update_own on public.movements;
+drop policy if exists movements_delete_own on public.movements;
+-- One database step updates the quantity and writes the history together.
+create or replace function public.record_stock_movement(
+  p_product_id uuid,
+  p_type text,
+  p_quantity integer,
+  p_date date,
+  p_reason text
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_product public.products%rowtype;
+  v_next integer;
+  v_movement public.movements%rowtype;
+begin
+  if p_type not in ('addition', 'removal') then
+    raise exception 'Choose addition or removal.';
+  end if;
+
+  if p_quantity is null or p_quantity <= 0 then
+    raise exception 'Enter a whole number greater than 0.';
+  end if;
+
+  if p_quantity > 1000000 then
+    raise exception 'Enter a quantity of 1,000,000 or less.';
+  end if;
+
+  if p_reason is null or length(btrim(p_reason)) = 0 then
+    raise exception 'Enter a reason for this movement.';
+  end if;
+
+  select * into v_product
+  from public.products
+  where id = p_product_id
+    and user_id = auth.uid()
+  for update;
+
+  if not found then
+    raise exception 'Choose a product.';
+  end if;
+
+  if p_type = 'removal' and p_quantity > v_product.quantity then
+    if v_product.quantity = 0 then
+      raise exception 'This product is already out of stock.';
+    end if;
+    raise exception 'Only % on hand. Enter % or less.', v_product.quantity, v_product.quantity;
+  end if;
+
+  v_next := case
+    when p_type = 'addition' then v_product.quantity + p_quantity
+    else v_product.quantity - p_quantity
+  end;
+
+  if v_next > 1000000 then
+    raise exception 'That would put more than 1,000,000 on hand.';
+  end if;
+
+  perform set_config('stockflow.allow_quantity_change', 'on', true);
+  perform set_config('stockflow.allow_movement', 'on', true);
+
+  update public.products
+  set quantity = v_next
+  where id = v_product.id;
+
+  insert into public.movements (product_id, product_name, sku, type, quantity, reason, movement_date)
+  values (v_product.id, v_product.name, v_product.sku, p_type, p_quantity, btrim(p_reason), p_date)
+  returning * into v_movement;
+
+  return jsonb_build_object(
+    'next_quantity', v_next,
+    'product_name', v_product.name,
+    'type', p_type,
+    'quantity', p_quantity,
+    'movement_id', v_movement.id
+  );
+end;
+$$;
+
+revoke all on function public.record_stock_movement(uuid, text, integer, date, text) from public;
+revoke all on function public.record_stock_movement(uuid, text, integer, date, text) from anon;
+grant execute on function public.record_stock_movement(uuid, text, integer, date, text) to authenticated;
+
+-- Quantity changes and movement rows are allowed only while a trusted function
+-- has set one of these transaction-local flags.
+create or replace function public.guard_product_write()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in again.';
+  end if;
+
+  new.user_id := auth.uid();
+
+  if tg_op = 'INSERT'
+     and new.quantity <> 0
+     and current_setting('stockflow.allow_quantity_change', true) is distinct from 'on' then
+    raise exception 'Add opening stock with a stock movement.';
+  end if;
+
+  if tg_op = 'UPDATE'
+     and new.quantity is distinct from old.quantity
+     and current_setting('stockflow.allow_quantity_change', true) is distinct from 'on' then
+    raise exception 'Change quantity with a stock movement.';
+  end if;
+
+  if not exists (
+    select 1
+    from public.categories
+    where id = new.category_id
+      and user_id = new.user_id
+  ) then
+    raise exception 'Choose a category from your account.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists products_guard_write on public.products;
+create trigger products_guard_write
+before insert or update on public.products
+for each row execute function public.guard_product_write();
+
+create or replace function public.guard_movement_write()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if tg_op = 'DELETE' then
+    if current_setting('stockflow.allow_catalog_reset', true) = 'on' then
+      return old;
+    end if;
+    raise exception 'Stock movements cannot be changed or deleted.';
+  end if;
+
+  if tg_op = 'UPDATE' then
+    if new.product_id is null
+       and old.product_id is not null
+       and old.user_id is not distinct from new.user_id
+       and old.product_name is not distinct from new.product_name
+       and old.sku is not distinct from new.sku
+       and old.type is not distinct from new.type
+       and old.quantity is not distinct from new.quantity
+       and old.reason is not distinct from new.reason
+       and old.movement_date is not distinct from new.movement_date then
+      return new;
+    end if;
+    raise exception 'Stock movements cannot be changed or deleted.';
+  end if;
+
+  if auth.uid() is null then
+    raise exception 'Sign in again.';
+  end if;
+
+  if current_setting('stockflow.allow_movement', true) is distinct from 'on' then
+    raise exception 'Record stock through a stock movement.';
+  end if;
+
+  new.user_id := auth.uid();
+
+  if new.product_id is not null and not exists (
+    select 1
+    from public.products
+    where id = new.product_id
+      and user_id = new.user_id
+  ) then
+    raise exception 'Choose a product.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists movements_guard_write on public.movements;
+create trigger movements_guard_write
+before insert or update or delete on public.movements
+for each row execute function public.guard_movement_write();
+
+create or replace function public.load_demo_catalog(p_payload jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  category jsonb;
+  product jsonb;
+  movement jsonb;
+  v_category_id uuid;
+  v_product_id uuid;
+begin
+  if uid is null then
+    raise exception 'Sign in again.';
+  end if;
+
+  perform set_config('stockflow.allow_catalog_reset', 'on', true);
+  perform set_config('stockflow.allow_quantity_change', 'on', true);
+  perform set_config('stockflow.allow_movement', 'on', true);
+
+  delete from public.movements where user_id = uid;
+  delete from public.products where user_id = uid;
+  delete from public.categories where user_id = uid;
+
+  for category in
+    select value from jsonb_array_elements(coalesce(p_payload -> 'categories', '[]'::jsonb))
+  loop
+    insert into public.categories (user_id, name, description)
+    values (
+      uid,
+      left(btrim(category ->> 'name'), 40),
+      left(coalesce(category ->> 'description', ''), 160)
+    );
+  end loop;
+
+  for product in
+    select value from jsonb_array_elements(coalesce(p_payload -> 'products', '[]'::jsonb))
+  loop
+    select id into v_category_id
+    from public.categories
+    where user_id = uid
+      and lower(name) = lower(btrim(product ->> 'category_name'))
+    limit 1;
+
+    if v_category_id is null then
+      raise exception 'Choose a category from your account.';
+    end if;
+
+    insert into public.products (
+      user_id, category_id, name, sku, quantity, unit_price, supplier, min_stock, description
+    )
+    values (
+      uid,
+      v_category_id,
+      left(btrim(product ->> 'name'), 80),
+      left(btrim(product ->> 'sku'), 40),
+      least(greatest(coalesce((product ->> 'quantity')::integer, 0), 0), 1000000),
+      least(greatest(coalesce((product ->> 'unit_price')::numeric, 0), 0), 1000000),
+      left(btrim(coalesce(product ->> 'supplier', '')), 80),
+      least(greatest(coalesce((product ->> 'min_stock')::integer, 0), 0), 1000000),
+      left(coalesce(product ->> 'description', ''), 280)
+    );
+  end loop;
+
+  for movement in
+    select value from jsonb_array_elements(coalesce(p_payload -> 'movements', '[]'::jsonb))
+  loop
+    select id into v_product_id
+    from public.products
+    where user_id = uid
+      and lower(sku) = lower(btrim(movement ->> 'sku'))
+    limit 1;
+
+    insert into public.movements (
+      user_id, product_id, product_name, sku, type, quantity, reason, movement_date, created_at
+    )
+    values (
+      uid,
+      v_product_id,
+      left(btrim(coalesce(movement ->> 'product_name', '')), 80),
+      left(btrim(coalesce(movement ->> 'sku', '')), 40),
+      case when movement ->> 'type' = 'removal' then 'removal' else 'addition' end,
+      least(greatest(coalesce((movement ->> 'quantity')::integer, 1), 1), 1000000),
+      left(btrim(coalesce(movement ->> 'reason', '')), 160),
+      coalesce((movement ->> 'movement_date')::date, current_date),
+      coalesce((movement ->> 'created_at')::timestamptz, now())
+    );
+  end loop;
+end;
+$$;
+
+revoke all on function public.load_demo_catalog(jsonb) from public;
+revoke all on function public.load_demo_catalog(jsonb) from anon;
+grant execute on function public.load_demo_catalog(jsonb) to authenticated;
+
+create or replace function public.delete_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Sign in again.';
+  end if;
+
+  perform set_config('stockflow.allow_catalog_reset', 'on', true);
+
+  delete from public.movements where user_id = uid;
+  delete from public.products where user_id = uid;
+  delete from public.categories where user_id = uid;
+  delete from public.profiles where user_id = uid;
+  delete from auth.users where id = uid;
+end;
+$$;
+
+revoke all on function public.delete_account() from public;
+revoke all on function public.delete_account() from anon;
+grant execute on function public.delete_account() to authenticated;
+

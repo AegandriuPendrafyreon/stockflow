@@ -1,0 +1,288 @@
+import { createSampleState } from "../data/sampleData.js"
+import { todayInputValue } from "../utils/format.js"
+import { validateCategory, validateProduct } from "../utils/inventory.js"
+import { OPENING_STOCK_REASON, productInsertRow, productUpdateRow } from "../utils/productWrite.js"
+import { supabase } from "./supabase.js"
+
+function friendlyError(error) {
+  const message = error?.message || "Something went wrong. Try again."
+  if (error?.code === "23505" || /duplicate key/i.test(message)) {
+    if (/sku/i.test(message)) return "Another product already uses this SKU."
+    if (/name/i.test(message)) return "A category with this name already exists."
+    return "That value is already used."
+  }
+  if (/row-level security/i.test(message) || /does not exist/i.test(message) || /schema cache/i.test(message)) {
+    return "Supabase could not find the StockFlow tables. Run supabase/schema.sql in the SQL Editor, then refresh."
+  }
+  return message
+}
+
+function failure(error) {
+  return { ok: false, error: friendlyError(error) }
+}
+
+function toCategory(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description ?? "",
+  }
+}
+
+function toProduct(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    sku: row.sku,
+    categoryId: row.category_id,
+    quantity: row.quantity,
+    unitPrice: Number(row.unit_price),
+    supplier: row.supplier,
+    minStock: row.min_stock,
+    description: row.description ?? "",
+  }
+}
+
+function toMovement(row) {
+  return {
+    id: row.id,
+    productId: row.product_id,
+    productName: row.product_name,
+    sku: row.sku,
+    type: row.type,
+    quantity: row.quantity,
+    reason: row.reason,
+    date: row.movement_date,
+    createdAt: row.created_at,
+  }
+}
+
+function toSettings(row) {
+  return {
+    businessName: row?.business_name || "My business",
+    currency: row?.currency || "USD",
+    setupComplete: row?.setup_complete === true,
+  }
+}
+
+async function currentUser() {
+  const { data, error } = await supabase.auth.getSession()
+  if (error || !data.session?.user) return null
+  return data.session.user
+}
+
+async function ensureProfile() {
+  const user = await currentUser()
+  if (!user) return { ok: false, error: "Sign in again." }
+  const name = String(user.user_metadata?.business_name || "").trim().slice(0, 60)
+  const { error } = await supabase.from("profiles").insert({
+    user_id: user.id,
+    business_name: name || "My business",
+    currency: "USD",
+    setup_complete: false,
+  })
+  if (error && error.code !== "23505") return failure(error)
+  return { ok: true }
+}
+
+export async function loadWorkspace() {
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("*").maybeSingle()
+  if (profileError) return failure(profileError)
+
+  if (!profile) {
+    const created = await ensureProfile()
+    if (!created.ok) return created
+  }
+
+  const [categories, products, movements, settings] = await Promise.all([
+    supabase.from("categories").select("*"),
+    supabase.from("products").select("*"),
+    supabase.from("movements").select("*"),
+    supabase.from("profiles").select("*").maybeSingle(),
+  ])
+
+  const firstError = categories.error || products.error || movements.error || settings.error
+  if (firstError) return failure(firstError)
+  if (!settings.data) return { ok: false, error: "Your account is missing its workspace. Refresh and try again." }
+
+  return {
+    ok: true,
+    data: {
+      categories: categories.data.map(toCategory),
+      products: products.data.map(toProduct),
+      movements: movements.data.map(toMovement),
+      settings: toSettings(settings.data),
+    },
+  }
+}
+
+export async function createCategory(value) {
+  const { data, error } = await supabase.from("categories").insert({
+    name: value.name,
+    description: value.description,
+  }).select("id, name, description").single()
+  return error ? failure(error) : { ok: true, category: toCategory(data) }
+}
+
+export async function saveCategory(id, value) {
+  const { error } = await supabase.from("categories").update({
+    name: value.name,
+    description: value.description,
+  }).eq("id", id)
+  return error ? failure(error) : { ok: true }
+}
+
+export async function removeCategory(id) {
+  const { error } = await supabase.from("categories").delete().eq("id", id)
+  if (error?.code === "23503") {
+    return { ok: false, error: "This category still has products. Move or delete those products first." }
+  }
+  return error ? failure(error) : { ok: true }
+}
+
+export async function createProduct(value) {
+  const { data, error } = await supabase.from("products").insert(productInsertRow(value)).select("id").single()
+  if (error) return failure(error)
+  if (value.quantity > 0) {
+    const opened = await createMovement({
+      product: { id: data.id },
+      type: "addition",
+      quantity: value.quantity,
+      date: todayInputValue(),
+      reason: OPENING_STOCK_REASON,
+    })
+    if (!opened.ok) return { ok: false, error: `The product was added with zero on hand. ${opened.error}` }
+  }
+  return { ok: true, id: data.id }
+}
+
+export async function saveProduct(id, value) {
+  const { error } = await supabase.from("products").update(productUpdateRow(value)).eq("id", id)
+  return error ? failure(error) : { ok: true }
+}
+
+export async function removeProduct(id) {
+  const { error } = await supabase.from("products").delete().eq("id", id)
+  return error ? failure(error) : { ok: true }
+}
+
+export async function createMovement(value) {
+  const { data, error } = await supabase.rpc("record_stock_movement", {
+    p_product_id: value.product.id,
+    p_type: value.type,
+    p_quantity: value.quantity,
+    p_date: value.date,
+    p_reason: value.reason,
+  })
+  if (error) return failure(error)
+  return {
+    ok: true,
+    productName: data.product_name,
+    type: data.type,
+    quantity: data.quantity,
+    nextQuantity: data.next_quantity,
+  }
+}
+
+export async function saveSettings(value) {
+  const user = await currentUser()
+  if (!user) return { ok: false, error: "Sign in again." }
+  const patch = {
+    business_name: value.businessName,
+    currency: value.currency,
+  }
+  if (value.setupComplete === true) patch.setup_complete = true
+  const { error } = await supabase.from("profiles").update(patch).eq("user_id", user.id)
+  return error ? failure(error) : { ok: true }
+}
+
+export async function importProducts(drafts) {
+  const { data: categoryRows, error: categoryError } = await supabase.from("categories").select("*")
+  if (categoryError) return failure(categoryError)
+  const { data: productRows, error: productError } = await supabase.from("products").select("*")
+  if (productError) return failure(productError)
+
+  const categories = categoryRows.map(toCategory)
+  const products = productRows.map(toProduct)
+  const errors = []
+  let imported = 0
+
+  for (const draft of drafts) {
+    const categoryName = String(draft.category ?? "").trim()
+    let category = categories.find((item) => item.name.toLowerCase() === categoryName.toLowerCase())
+    if (!category) {
+      const categoryValidation = validateCategory({ name: categoryName, description: "" }, categories)
+      if (!categoryValidation.value) {
+        errors.push({ line: draft.line, message: categoryValidation.errors.name || "Enter a category." })
+        continue
+      }
+      const created = await createCategory(categoryValidation.value)
+      if (!created.ok) {
+        errors.push({ line: draft.line, message: created.error })
+        continue
+      }
+      category = created.category
+      categories.push(category)
+    }
+
+    const validation = validateProduct({
+      name: draft.name,
+      sku: draft.sku,
+      categoryId: category.id,
+      quantity: draft.quantity,
+      unitPrice: draft.unitPrice,
+      supplier: draft.supplier,
+      minStock: draft.minStock,
+      description: draft.description,
+    }, products)
+    if (!validation.value) {
+      errors.push({ line: draft.line, message: Object.values(validation.errors)[0] || "Check this row." })
+      continue
+    }
+
+    const saved = await createProduct(validation.value)
+    if (!saved.ok) {
+      errors.push({ line: draft.line, message: saved.error })
+      continue
+    }
+    products.push({ id: saved.id, ...validation.value })
+    imported += 1
+  }
+
+  return { ok: true, imported, errors }
+}
+
+function demoPayload() {
+  const sample = createSampleState()
+  return {
+    categories: sample.categories.map((category) => ({
+      name: category.name,
+      description: category.description,
+    })),
+    products: sample.products.map((product) => ({
+      category_name: sample.categories.find((category) => category.id === product.categoryId)?.name ?? "",
+      name: product.name,
+      sku: product.sku,
+      quantity: product.quantity,
+      unit_price: product.unitPrice,
+      supplier: product.supplier,
+      min_stock: product.minStock,
+      description: product.description,
+    })),
+    movements: sample.movements.map((movement) => ({
+      sku: movement.sku,
+      product_name: movement.productName,
+      type: movement.type,
+      quantity: movement.quantity,
+      reason: movement.reason,
+      movement_date: movement.date,
+      created_at: movement.createdAt,
+    })),
+  }
+}
+
+export async function restoreSampleCatalog() {
+  const { error } = await supabase.rpc("load_demo_catalog", { p_payload: demoPayload() })
+  if (error) return failure(error)
+  return loadWorkspace()
+}
