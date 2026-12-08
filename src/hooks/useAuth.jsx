@@ -54,6 +54,25 @@ export function AuthProvider({ children }) {
     return { ok: true }
   }
 
+  async function confirmSignUp(email, token) {
+    const { error } = await supabase.auth.verifyOtp({
+      email,
+      token: token.replace(/\s/g, ""),
+      type: "signup",
+    })
+    if (error) {
+      const expired = /expired|invalid/i.test(error.message)
+      return { ok: false, error: expired ? "That code is incorrect or expired. Request a new one." : error.message }
+    }
+    return { ok: true }
+  }
+
+  async function resendSignUpCode(email) {
+    const { error } = await supabase.auth.resend({ type: "signup", email })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true }
+  }
+
   async function requestPasswordReset(email) {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/`,
@@ -85,7 +104,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ configured: isSupabaseConfigured, session, loading, needsPasswordUpdate, signIn, signUp, requestPasswordReset, updatePassword, deleteAccount, signOut }}>
+    <AuthContext.Provider value={{ configured: isSupabaseConfigured, session, loading, needsPasswordUpdate, signIn, signUp, confirmSignUp, resendSignUpCode, requestPasswordReset, updatePassword, deleteAccount, signOut }}>
       {children}
     </AuthContext.Provider>
   )
