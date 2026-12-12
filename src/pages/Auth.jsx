@@ -275,11 +275,11 @@ export default function Auth() {
                 <div className="auth-mail-help" role="alert">
                   <p>{MAIL_DELIVERY_COPY}</p>
                   <ol>
-                    <li>Open Brevo → Settings → SMTP &amp; API → Generate a <strong>Short</strong> SMTP key (15 characters).</li>
+                    <li>Open Brevo → Settings → SMTP &amp; API → Generate a new <strong>Standard</strong> SMTP key and copy the full value once.</li>
                     <li>Open Supabase → Authentication → Emails → SMTP Settings.</li>
-                    <li>Username = Brevo <strong>Login</strong> (often ends in @smtp-brevo.com). Password = that short key.</li>
-                    <li>Sender email = your verified StockFlow address. Host <code>smtp-relay.brevo.com</code>, port <code>465</code>.</li>
-                    <li>Confirm signup template body should be only the code lines with <code>{"{{ .Token }}"}</code>, then Save and try again.</li>
+                    <li>Username = Brevo <strong>Login</strong> (often ends in @smtp-brevo.com). Password = that full SMTP key, pasted with no spaces.</li>
+                    <li>Sender email = your verified StockFlow address. Host <code>smtp-relay.brevo.com</code>, port <code>587</code>.</li>
+                    <li>Confirm signup template body should include <code>{"{{ .Token }}"}</code> only, then Save and try again.</li>
                   </ol>
                   <p>
                     <a href="https://supabase.com/dashboard/project/roxbytivocrknueoyfvk/auth/smtp" target="_blank" rel="noreferrer">Open SMTP settings</a>
