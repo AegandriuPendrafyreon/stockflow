@@ -27,8 +27,13 @@ function friendlyAuthError(error, fallback = "Something went wrong. Try again.")
   if (/expired|invalid/i.test(message) && /otp|token|code/i.test(message)) {
     return "That code is incorrect or expired. Request a new one."
   }
+  if (/error sending confirmation email|error sending magic link|error sending recovery email/i.test(message)) {
+    return "MAIL_DELIVERY"
+  }
   return message
 }
+
+export const MAIL_DELIVERY_COPY = "StockFlow could not send the email. The Brevo mail settings in Supabase need a short repair, then try again."
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
@@ -75,7 +80,10 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { business_name: businessName } },
+      options: {
+        data: { business_name: businessName },
+        emailRedirectTo: `${window.location.origin}/`,
+      },
     })
     if (error) return { ok: false, error: friendlyAuthError(error) }
     if (!data.session) {

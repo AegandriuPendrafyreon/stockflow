@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, Eye, EyeOff, Package } from "lucide-react"
 import Field from "../components/Field.jsx"
-import { useAuth } from "../hooks/useAuth.jsx"
+import { MAIL_DELIVERY_COPY, useAuth } from "../hooks/useAuth.jsx"
 import { getSavedEmail } from "../lib/supabase.js"
 
 const TICKER = [
@@ -271,7 +271,23 @@ export default function Auth() {
             )}
 
             <form onSubmit={confirming ? handleConfirm : handleSubmit} noValidate className="auth-form">
-              {formError ? <p className="form-error" role="alert">{formError}</p> : null}
+              {formError === "MAIL_DELIVERY" ? (
+                <div className="auth-mail-help" role="alert">
+                  <p>{MAIL_DELIVERY_COPY}</p>
+                  <ol>
+                    <li>Open Brevo → Settings → SMTP &amp; API → Generate a <strong>Short</strong> SMTP key (15 characters).</li>
+                    <li>Open Supabase → Authentication → Emails → SMTP Settings.</li>
+                    <li>Username = Brevo <strong>Login</strong> (often ends in @smtp-brevo.com). Password = that short key.</li>
+                    <li>Sender email = your verified StockFlow address. Host <code>smtp-relay.brevo.com</code>, port <code>465</code>.</li>
+                    <li>Confirm signup template body should be only the code lines with <code>{"{{ .Token }}"}</code>, then Save and try again.</li>
+                  </ol>
+                  <p>
+                    <a href="https://supabase.com/dashboard/project/roxbytivocrknueoyfvk/auth/smtp" target="_blank" rel="noreferrer">Open SMTP settings</a>
+                    {" · "}
+                    <a href="https://app.brevo.com/settings/keys/smtp" target="_blank" rel="noreferrer">Open Brevo SMTP keys</a>
+                  </p>
+                </div>
+              ) : formError ? <p className="form-error" role="alert">{formError}</p> : null}
               {notice ? <p className="auth-note" role="status">{notice}</p> : null}
 
               {confirming ? (

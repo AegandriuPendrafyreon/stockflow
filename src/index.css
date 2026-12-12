@@ -1166,6 +1166,24 @@ button { cursor: pointer; }
   line-height: 1.55;
 }
 
+.auth-mail-help {
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 93, 108, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 93, 108, 0.08);
+  color: #ffc1c7;
+  font-size: 0.86rem;
+}
+
+.auth-mail-help p { margin: 0 0 8px; color: inherit; }
+.auth-mail-help ol { margin: 0 0 10px; padding-left: 1.2rem; }
+.auth-mail-help li { margin: 0 0 6px; }
+.auth-mail-help a { color: var(--accent); }
+.auth-mail-help code {
+  font-family: var(--mono);
+  font-size: 0.8em;
+}
+
 .gate {
   --gate-display: Syne, Inter, "Segoe UI", sans-serif;
   min-height: 100vh;
