@@ -57,11 +57,35 @@ export default function Auth() {
   const [busy, setBusy] = useState(false)
   const [resendIn, setResendIn] = useState(0)
   const [legal, setLegal] = useState(null)
+  const [googleEnabled, setGoogleEnabled] = useState(null)
 
   useEffect(() => {
     setEmail(getSavedEmail())
     setRemember(rememberDefault)
   }, [rememberDefault])
+
+  useEffect(() => {
+    const url = import.meta.env.VITE_SUPABASE_URL
+    const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY
+    if (!url || !key) {
+      setGoogleEnabled(false)
+      return undefined
+    }
+    let active = true
+    fetch(`${url}/auth/v1/settings`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (active) setGoogleEnabled(Boolean(data?.external?.google))
+      })
+      .catch(() => {
+        if (active) setGoogleEnabled(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     if (resendIn <= 0) return undefined
@@ -178,6 +202,10 @@ export default function Auth() {
   async function handleGoogle() {
     setFormError("")
     setNotice("")
+    if (googleEnabled === false) {
+      setFormError("GOOGLE_DISABLED")
+      return
+    }
     setBusy(true)
     const result = await signInWithGoogle()
     setBusy(false)
@@ -285,6 +313,19 @@ export default function Auth() {
                     <a href="https://supabase.com/dashboard/project/roxbytivocrknueoyfvk/auth/smtp" target="_blank" rel="noreferrer">Open SMTP settings</a>
                     {" · "}
                     <a href="https://app.brevo.com/settings/keys/smtp" target="_blank" rel="noreferrer">Open Brevo SMTP keys</a>
+                  </p>
+                </div>
+              ) : formError === "GOOGLE_DISABLED" ? (
+                <div className="auth-mail-help" role="alert">
+                  <p>Google sign-in is not turned on in Supabase yet.</p>
+                  <ol>
+                    <li>Create a Google Cloud OAuth <strong>Web</strong> client.</li>
+                    <li>Add redirect URI <code>https://roxbytivocrknueoyfvk.supabase.co/auth/v1/callback</code>.</li>
+                    <li>Paste the Client ID and Secret into Supabase → Authentication → Providers → Google, then enable it.</li>
+                    <li>Add <code>https://stockflow-wheat-psi.vercel.app</code> under Redirect URLs.</li>
+                  </ol>
+                  <p>
+                    <a href="https://supabase.com/dashboard/project/roxbytivocrknueoyfvk/auth/providers" target="_blank" rel="noreferrer">Open Auth providers</a>
                   </p>
                 </div>
               ) : formError ? <p className="form-error" role="alert">{formError}</p> : null}
