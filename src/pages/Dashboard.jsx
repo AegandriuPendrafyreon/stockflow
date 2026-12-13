@@ -16,18 +16,19 @@ export default function Dashboard({ onNavigate }) {
   }
 
   return (
-    <div className="page">
-      <section className="stats-grid">
-        <StatCard label="Total products" value={formatNumber(stats.totalProducts)} hint="Active catalog" icon={Package} tone="blue" onClick={() => openInventory("all")} />
-        <StatCard label="Total inventory value" value={formatMoney(stats.totalValue, settings.currency)} hint={`${formatNumber(stats.totalUnits)} units on hand`} icon={CircleDollarSign} tone="green" onClick={() => onNavigate("reports")} />
-        <StatCard label="Low stock items" value={formatNumber(stats.lowStock)} hint="Above zero, at or below minimum" icon={AlertTriangle} tone="amber" onClick={() => openInventory("low")} />
-        <StatCard label="Out of stock items" value={formatNumber(stats.outOfStock)} hint="Quantity is zero" icon={PackageX} tone="red" onClick={() => openInventory("out")} />
+    <div className="page desk-page">
+      <section className="stats-grid" aria-label="Desk marks">
+        <StatCard label="Book size" value={formatNumber(stats.totalProducts)} hint="Active catalog" icon={Package} tone="blue" onClick={() => openInventory("all")} />
+        <StatCard label="Mark to market" value={formatMoney(stats.totalValue, settings.currency)} hint={`${formatNumber(stats.totalUnits)} units on hand`} icon={CircleDollarSign} tone="green" onClick={() => onNavigate("reports")} />
+        <StatCard label="Low marks" value={formatNumber(stats.lowStock)} hint="Above zero, at or below minimum" icon={AlertTriangle} tone="amber" onClick={() => openInventory("low")} />
+        <StatCard label="Flat / out" value={formatNumber(stats.outOfStock)} hint="Quantity is zero" icon={PackageX} tone="red" onClick={() => openInventory("out")} />
       </section>
 
       <section className="dashboard-grid">
         <article className="panel">
           <div className="panel-header">
             <div>
+              <p className="panel-kicker"><span>Tape</span><strong>Last prints</strong></p>
               <h2>Recent stock movements</h2>
               <p>Latest receipts and issues.</p>
             </div>
@@ -61,6 +62,7 @@ export default function Dashboard({ onNavigate }) {
         <article className="panel">
           <div className="panel-header">
             <div>
+              <p className="panel-kicker"><span>Watchlist</span><strong>Alerts</strong></p>
               <h2>Low-stock notifications</h2>
               <p>Items that need a reorder, including items with none left.</p>
             </div>
@@ -96,6 +98,7 @@ export default function Dashboard({ onNavigate }) {
         <article className="panel">
           <div className="panel-header">
             <div>
+              <p className="panel-kicker"><span>Book</span><strong>Composition</strong></p>
               <h2>Inventory overview</h2>
               <p>{formatNumber(stats.supplierCount)} suppliers · {formatNumber(stats.inStock)} products in a healthy range</p>
             </div>
@@ -132,6 +135,7 @@ export default function Dashboard({ onNavigate }) {
         <article className="panel">
           <div className="panel-header">
             <div>
+              <p className="panel-kicker"><span>Sectors</span><strong>Exposure</strong></p>
               <h2>Product category breakdown</h2>
               <p>Share of inventory value.</p>
             </div>

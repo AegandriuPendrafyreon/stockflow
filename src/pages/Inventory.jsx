@@ -96,7 +96,14 @@ export default function Inventory({ onNavigate }) {
         ) : null}
       </Notice>
 
-      <section className="panel">
+      <section className="panel blotter">
+        <div className="panel-header blotter-head">
+          <div>
+            <p className="panel-kicker"><span>Blotter</span><strong>Catalog</strong></p>
+            <h2>Inventory book</h2>
+            <p>Search, filter, and manage every product on the desk.</p>
+          </div>
+        </div>
         <div className="toolbar">
           <div className="search-field">
             <Search size={16} aria-hidden="true" />

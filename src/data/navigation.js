@@ -2,31 +2,31 @@ export const PAGES = [
   {
     id: "dashboard",
     label: "Dashboard",
-    description: "Inventory health, recent activity, and stock alerts.",
+    description: "Live marks, tape, and stock alerts on the desk.",
   },
   {
     id: "inventory",
     label: "Inventory",
-    description: "Search, filter, and manage every product.",
+    description: "Blotter for every SKU on the book.",
   },
   {
     id: "categories",
     label: "Categories",
-    description: "Group products so stock is easier to browse.",
+    description: "Sector groups for the catalog.",
   },
   {
     id: "movements",
     label: "Stock Movements",
-    description: "Record stock coming in and stock going out.",
+    description: "Receipts and issues as they print.",
   },
   {
     id: "reports",
     label: "Reports",
-    description: "Inventory value, quantities, and categories.",
+    description: "Value, quantity, and exposure by category.",
   },
   {
     id: "settings",
     label: "Settings",
-    description: "Business name, currency, and your account.",
+    description: "Desk name, currency, and account.",
   },
 ]

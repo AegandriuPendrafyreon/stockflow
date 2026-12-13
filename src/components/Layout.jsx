@@ -9,6 +9,15 @@ import Sidebar from "./Sidebar.jsx"
 export default function Layout({ page, children, onNavigate }) {
   const [open, setOpen] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const [clock, setClock] = useState(() =>
+    new Date().toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+      timeZone: "America/Chicago",
+    }),
+  )
   const { warning } = useInventory()
   const current = PAGES.find((item) => item.id === page) ?? PAGES[0]
 
@@ -19,6 +28,21 @@ export default function Layout({ page, children, onNavigate }) {
   useEffect(() => {
     setOpen(false)
   }, [page])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setClock(
+        new Date().toLocaleTimeString("en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+          timeZone: "America/Chicago",
+        }),
+      )
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   return (
     <div className="app-shell">
@@ -33,6 +57,11 @@ export default function Layout({ page, children, onNavigate }) {
           <div className="topbar-copy">
             <h1>{current.label}</h1>
             <p>{current.description}</p>
+          </div>
+          <div className="desk-rail" aria-hidden="true">
+            <span className="desk-live">LIVE</span>
+            <span>{current.id}</span>
+            <span>{clock} CT</span>
           </div>
           <div className="topbar-actions">
             <button type="button" className="btn btn-secondary assistant-launch" aria-label="Open assistant" onClick={() => setAssistantOpen(true)}>
