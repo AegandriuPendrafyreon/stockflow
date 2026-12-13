@@ -499,14 +499,16 @@ export default function Auth() {
           </section>
         </div>
 
-        <ul className="gate-tape" aria-hidden="true">
-          {[...TICKER, ...TICKER].map(([sku, change, tone], index) => (
-            <li key={`${sku}-${index}`} className={`tone-${tone}`}>
-              <span>{sku}</span>
-              <strong>{change}</strong>
-            </li>
-          ))}
-        </ul>
+        <div className="gate-tape-rail" aria-hidden="true">
+          <ul className="gate-tape">
+            {[...TICKER, ...TICKER].map(([sku, change, tone], index) => (
+              <li key={`${sku}-${index}`} className={`tone-${tone}`}>
+                <span>{sku}</span>
+                <strong>{change}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
       {legal ? (
