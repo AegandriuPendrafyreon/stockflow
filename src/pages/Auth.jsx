@@ -58,11 +58,17 @@ export default function Auth() {
   const [resendIn, setResendIn] = useState(0)
   const [legal, setLegal] = useState(null)
   const [googleEnabled, setGoogleEnabled] = useState(null)
+  const [deskTime, setDeskTime] = useState(() => new Date())
 
   useEffect(() => {
     setEmail(getSavedEmail())
     setRemember(rememberDefault)
   }, [rememberDefault])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setDeskTime(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     const url = import.meta.env.VITE_SUPABASE_URL
@@ -237,27 +243,37 @@ export default function Auth() {
           ? "A new account starts empty. We email you a code to confirm it."
           : "Your products, movements, and settings are loaded from your account."
 
+  const clock = deskTime.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    timeZone: "America/Chicago",
+  })
+  const sessionLabel = confirming ? "VERIFY" : creating ? "OPEN" : forgot || codeLogin ? "RECOVER" : "LOGIN"
+
   return (
     <div className="gate">
       <section className="gate-stage" aria-label="StockFlow entrance">
         <div className="gate-plane" aria-hidden="true">
           <div className="gate-grid" />
-          <div className="gate-wash" />
+          <div className="gate-vignette" />
           <div className="gate-scan" />
-          <ul className="gate-tape">
-            {[...TICKER, ...TICKER].map(([sku, change, tone], index) => (
-              <li key={`${sku}-${index}`} className={`tone-${tone}`}>
-                <span>{sku}</span>
-                <strong>{change}</strong>
-              </li>
-            ))}
-          </ul>
+          <div className="gate-beam" />
         </div>
 
         <header className="gate-bar">
           <div className="gate-brand">
             <span className="brand-mark" aria-hidden="true"><Package size={18} /></span>
-            <strong>StockFlow</strong>
+            <div className="gate-brand-text">
+              <strong>StockFlow</strong>
+              <span>Inventory desk</span>
+            </div>
+          </div>
+          <div className="gate-rail" aria-hidden="true">
+            <span className="gate-live">LIVE</span>
+            <span>{sessionLabel}</span>
+            <span>{clock} CT</span>
           </div>
           <div className="gate-actions">
             <button type="button" className={mode === "sign-in" ? "gate-login active" : "gate-login"} onClick={() => selectMode("sign-in")}>Login</button>
@@ -268,7 +284,7 @@ export default function Auth() {
         <div className="gate-hero">
           <div className="gate-copy">
             <p className="gate-wordmark">StockFlow</p>
-            <h1>The book for the stock you hold.</h1>
+            <h1>Terminal for the stock you hold.</h1>
             <p className="gate-lead">Receipts, issues, and value on one desk. The count stays tied to the ledger.</p>
             <div className="gate-cta">
               <button type="button" className="btn btn-primary" onClick={() => selectMode("sign-up")}>
@@ -276,9 +292,27 @@ export default function Auth() {
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => selectMode("sign-in")}>Login</button>
             </div>
+            <dl className="gate-readout">
+              <div>
+                <dt>Book</dt>
+                <dd>Append-only</dd>
+              </div>
+              <div>
+                <dt>Catalog</dt>
+                <dd>Starts empty</dd>
+              </div>
+              <div>
+                <dt>Desk</dt>
+                <dd>Live marks</dd>
+              </div>
+            </dl>
           </div>
 
           <section className="auth-card gate-panel" aria-labelledby="gate-form-title">
+            <div className="gate-panel-head">
+              <span className="gate-panel-tag">Secure session</span>
+              <span className="gate-panel-mark" aria-hidden="true">{sessionLabel}</span>
+            </div>
             <h2 id="gate-form-title">{title}</h2>
             <p className="auth-copy">{copy}</p>
 
@@ -464,6 +498,15 @@ export default function Auth() {
             </form>
           </section>
         </div>
+
+        <ul className="gate-tape" aria-hidden="true">
+          {[...TICKER, ...TICKER].map(([sku, change, tone], index) => (
+            <li key={`${sku}-${index}`} className={`tone-${tone}`}>
+              <span>{sku}</span>
+              <strong>{change}</strong>
+            </li>
+          ))}
+        </ul>
       </section>
 
       {legal ? (
