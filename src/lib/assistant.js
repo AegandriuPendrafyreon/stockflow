@@ -4,6 +4,7 @@ import { buildAlerts, buildCategorySummaries, buildStats, shortfall, STATUS_LABE
 const PAGES = [
   { id: "dashboard", phrases: ["dashboard", "home", "overview"] },
   { id: "inventory", phrases: ["inventory", "products", "catalog"] },
+  { id: "reorder", phrases: ["reorder", "restock", "purchase list"] },
   { id: "categories", phrases: ["categories", "category list"] },
   { id: "movements", phrases: ["movements", "movement history", "stock history", "activity"] },
   { id: "reports", phrases: ["reports", "report", "valuation"] },
@@ -91,7 +92,7 @@ function go(page, patch) {
 }
 
 function reorderCost(products) {
-  return Math.round(products.reduce((sum, product) => sum + shortfall(product) * product.unitPrice, 0) * 100) / 100
+  return Math.round(products.reduce((sum, product) => sum + shortfall(product) * (product.unitCost ?? product.unitPrice), 0) * 100) / 100
 }
 
 function attentionReply(products, currency, label) {
@@ -101,13 +102,13 @@ function attentionReply(products, currency, label) {
   const cost = reorderCost(products)
   const lines = products.map(productLine)
     return {
-      reply: `${formatNumber(products.length)} ${products.length === 1 ? "product is" : "products are"} ${label}.\n${list(lines)}\nRestocking to each minimum costs about ${money(cost, currency)} at current unit prices.`,
+      reply: `${formatNumber(products.length)} ${products.length === 1 ? "product is" : "products are"} ${label}.\n${list(lines)}\nRestocking to each minimum costs about ${money(cost, currency)} at current unit cost.`,
       suggestions: ["Show what needs attention", "What's the inventory worth?"],
     }
 }
 
 function describeProduct(product, currency) {
-  return `${product.name} (${product.sku}) is ${STATUS_LABELS[product.status] ?? product.status}. ${formatNumber(product.quantity)} on hand, minimum ${formatNumber(product.minStock)}, ${money(product.unitPrice, currency)} each. Category ${product.categoryName}. Supplier ${product.supplier}. Inventory value ${money(product.inventoryValue, currency)}.`
+  return `${product.name} (${product.sku}) is ${STATUS_LABELS[product.status] ?? product.status}. ${formatNumber(product.quantity)} on hand, minimum ${formatNumber(product.minStock)}, cost ${money(product.unitCost ?? product.unitPrice, currency)}, sell ${money(product.unitPrice, currency)}. Category ${product.categoryName}. Supplier ${product.supplier}. Book value ${money(product.inventoryValue, currency)}.`
 }
 
 function parseMovement(text) {
@@ -212,7 +213,7 @@ export function askAssistant(message, snapshot, memory = {}) {
   if (wantsNavigation(text)) {
     const page = pageFrom(text)
     if (page && !has(text, "low", "out of stock", "reorder")) {
-      const labels = { dashboard: "Dashboard", inventory: "Inventory", categories: "Categories", movements: "Stock Movements", reports: "Reports", settings: "Settings" }
+      const labels = { dashboard: "Dashboard", inventory: "Inventory", reorder: "Reorder", categories: "Categories", movements: "Stock Movements", reports: "Reports", settings: "Settings" }
       return { ...base, reply: `Opening ${labels[page]}.`, actions: go(page), suggestions: ["What's the inventory worth?"] }
     }
   }
@@ -224,6 +225,10 @@ export function askAssistant(message, snapshot, memory = {}) {
       suggestions: ["How do I add a product?", "Open categories"],
       actions: has(text, "categor") ? go("categories") : [],
     }
+  }
+
+  if (has(text, "open reorder", "go to reorder", "reorder blotter")) {
+    return { ...base, reply: "Opening Reorder.", actions: go("reorder"), suggestions: ["What's low?"] }
   }
 
   if (has(text, "out of stock", "stockout", "none left")) {
@@ -243,7 +248,7 @@ export function askAssistant(message, snapshot, memory = {}) {
   if (has(text, "worth", "inventory value", "total value", "how much inventory")) {
     return {
       ...base,
-      reply: `Inventory value is ${money(stats.totalValue, currency)}, from ${formatNumber(stats.totalUnits)} units across ${formatNumber(stats.totalProducts)} products.`,
+      reply: `Book value is ${money(stats.totalValue, currency)} at cost. Mark (sell) is ${money(stats.retailValue ?? stats.totalValue, currency)}, from ${formatNumber(stats.totalUnits)} units across ${formatNumber(stats.totalProducts)} products.`,
       suggestions: ["What's most valuable?", "Open reports"],
       actions: wantsNavigation(text) ? go("reports") : [],
     }

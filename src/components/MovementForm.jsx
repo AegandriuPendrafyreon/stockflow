@@ -1,17 +1,20 @@
 import { useState } from "react"
+import { ScanLine } from "lucide-react"
 import { todayInputValue } from "../utils/format.js"
 import { getNextQuantity, parseWholeNumber } from "../utils/inventory.js"
+import BarcodeScanner from "./BarcodeScanner.jsx"
 import Field from "./Field.jsx"
 import Modal from "./Modal.jsx"
 
-export default function MovementForm({ products, onSubmit, onClose }) {
+export default function MovementForm({ products, onSubmit, onClose, initialProductId = "", initialType = "addition", initialQuantity = "", initialReason = "" }) {
   const [draft, setDraft] = useState({
-    productId: "",
-    type: "addition",
-    quantity: "",
+    productId: initialProductId,
+    type: initialType,
+    quantity: initialQuantity,
     date: todayInputValue(),
-    reason: "",
+    reason: initialReason,
   })
+  const [scanning, setScanning] = useState(false)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const product = products.find((item) => item.id === draft.productId)
@@ -47,19 +50,25 @@ export default function MovementForm({ products, onSubmit, onClose }) {
   const ordered = [...products].sort((a, b) => a.name.localeCompare(b.name))
 
   return (
+    <>
     <Modal title="Record movement" onClose={onClose}>
       <form onSubmit={handleSubmit} noValidate>
         <p className="form-intro">Saving updates the product quantity immediately.</p>
         <div className="form-grid">
           <Field id="movement-product" label="Product" error={errors.productId}>
-            <select id="movement-product" value={draft.productId} autoFocus onChange={(event) => change("productId", event.target.value)}>
-              <option value="">Choose a product</option>
-              {ordered.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.sku} ({item.quantity} on hand)
-                </option>
-              ))}
-            </select>
+            <div className="scan-field">
+              <select id="movement-product" value={draft.productId} autoFocus onChange={(event) => change("productId", event.target.value)}>
+                <option value="">Choose a product</option>
+                {ordered.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {item.sku} ({item.quantity} on hand)
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn btn-secondary scan-button" onClick={() => setScanning(true)}>
+                <ScanLine size={16} /> Scan
+              </button>
+            </div>
           </Field>
           <Field id="movement-date" label="Date" error={errors.date}>
             <input id="movement-date" type="date" value={draft.date} onChange={(event) => change("date", event.target.value)} />
@@ -93,5 +102,18 @@ export default function MovementForm({ products, onSubmit, onClose }) {
         </div>
       </form>
     </Modal>
+    {scanning ? (
+      <BarcodeScanner
+        title="Scan a product SKU"
+        onClose={() => setScanning(false)}
+        onDetect={(code) => {
+          const match = products.find((item) => item.sku.toLowerCase() === code.toLowerCase())
+          setScanning(false)
+          if (match) change("productId", match.id)
+          else setErrors((current) => ({ ...current, productId: `No product matches ${code}.` }))
+        }}
+      />
+    ) : null}
+    </>
   )
 }

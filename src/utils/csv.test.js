@@ -16,6 +16,7 @@ test("reads a product sheet and reports a missing column", () => {
   assert.equal(parsed.error, "")
   assert.equal(parsed.rows[0].sku, "HOME-1")
   assert.equal(parsed.rows[0].unitPrice, "9.50")
+  assert.equal(parsed.rows[0].unitCost, "9.50")
 
   const missing = parseProductCsv("name,sku\nLamp,HOME-1\n")
   assert.match(missing.error, /Missing columns/)

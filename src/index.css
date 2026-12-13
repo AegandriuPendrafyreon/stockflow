@@ -1843,6 +1843,145 @@ button { cursor: pointer; }
   .gate-readout { display: none; }
 }
 
+.chart-panel { overflow: hidden; }
+
+.chart-readout {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-family: var(--mono);
+}
+
+.chart-readout strong {
+  font-size: 1.15rem;
+  color: #fff;
+}
+
+.chart-readout small { color: var(--muted); }
+
+.chart-frame { padding: 8px 16px 16px; }
+
+.chart-frame svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.scan-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.scan-button { min-height: 44px; }
+
+.search-field .icon-button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+}
+
+.qty-input {
+  width: 5.5rem;
+  padding: 8px 10px;
+  font-size: 16px;
+  font-family: var(--mono);
+  background: #080808;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.scanner-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.88);
+}
+
+.scanner-stage {
+  position: relative;
+  width: min(520px, 100%);
+  overflow: hidden;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+}
+
+.scanner-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+}
+
+.scanner-bar h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.05rem;
+}
+
+.scanner-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 62vh;
+  object-fit: cover;
+  background: #111;
+}
+
+.scanner-reticle {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 28%;
+  height: 28%;
+  border: 1px solid rgba(34, 197, 94, 0.85);
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+.scanner-hint,
+.scanner-error {
+  margin: 0;
+  padding: 8px 12px 0;
+  font-size: 0.86rem;
+}
+
+.scanner-error { color: var(--down); }
+
+.scanner-manual {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+}
+
+.scanner-manual input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 16px;
+  background: #080808;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none; }
   .gate-grid,

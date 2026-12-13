@@ -7,14 +7,24 @@ import { useInventory } from "../hooks/useInventory.jsx"
 import { formatMoney, formatNumber, formatShare } from "../utils/format.js"
 import { shortfall } from "../utils/inventory.js"
 
-export default function Reports() {
+export default function Reports({ onNavigate }) {
   const { products, stats, alerts, categorySummaries, settings } = useInventory()
   const currency = settings.currency
 
   function exportValuation() {
     downloadCsv("stockflow-valuation.csv", [
-      ["product", "sku", "category", "quantity", "unit_price", "inventory_value"],
-      ...products.map((product) => [product.name, product.sku, product.categoryName, product.quantity, product.unitPrice, product.inventoryValue]),
+      ["product", "sku", "category", "quantity", "unit_cost", "unit_price", "book_value", "mark_value", "spread"],
+      ...products.map((product) => [
+        product.name,
+        product.sku,
+        product.categoryName,
+        product.quantity,
+        product.unitCost ?? product.unitPrice,
+        product.unitPrice,
+        product.inventoryValue,
+        product.retailValue ?? product.inventoryValue,
+        product.lineMargin ?? 0,
+      ]),
     ])
   }
 
@@ -28,9 +38,9 @@ export default function Reports() {
   return (
     <div className="page">
       <section className="stats-grid">
-        <StatCard label="Total inventory value" value={formatMoney(stats.totalValue, currency)} hint="Quantity × unit price" icon={CircleDollarSign} tone="green" />
-        <StatCard label="Units on hand" value={formatNumber(stats.totalUnits)} hint={`${formatNumber(stats.totalProducts)} products`} icon={Package} tone="blue" />
-        <StatCard label="Low-stock products" value={formatNumber(stats.lowStock + stats.outOfStock)} hint={`${formatNumber(stats.outOfStock)} are completely out`} icon={AlertTriangle} tone="amber" />
+        <StatCard label="Book value" value={formatMoney(stats.totalValue, currency)} hint="Quantity × unit cost" icon={CircleDollarSign} tone="green" />
+        <StatCard label="Mark" value={formatMoney(stats.retailValue ?? stats.totalValue, currency)} hint="Quantity × selling price" icon={Package} tone="blue" />
+        <StatCard label="Spread" value={formatMoney(stats.spread ?? 0, currency)} hint={`${formatNumber(stats.outOfStock)} out of stock`} icon={AlertTriangle} tone={(stats.spread ?? 0) >= 0 ? "green" : "red"} />
         <StatCard label="Categories" value={formatNumber(categorySummaries.length)} hint="Distribution below" icon={Boxes} tone="blue" />
       </section>
 
@@ -82,7 +92,7 @@ export default function Reports() {
         <div className="panel-header">
           <div>
             <h2>Product quantities</h2>
-            <p>Current count and value for every product.</p>
+            <p>Current count, cost, and selling mark for every product.</p>
           </div>
           <button type="button" className="btn btn-secondary" onClick={exportValuation} disabled={products.length === 0}>
             <Download size={16} /> Export CSV
@@ -99,8 +109,10 @@ export default function Reports() {
                   <th>SKU</th>
                   <th>Category</th>
                   <th>Quantity</th>
-                  <th>Unit price</th>
-                  <th>Inventory value</th>
+                  <th>Cost</th>
+                  <th>Sell</th>
+                  <th>Book</th>
+                  <th>Spread</th>
                 </tr>
               </thead>
               <tbody>
@@ -110,8 +122,10 @@ export default function Reports() {
                     <td data-label="SKU">{product.sku}</td>
                     <td data-label="Category">{product.categoryName}</td>
                     <td data-label="Quantity">{formatNumber(product.quantity)}</td>
-                    <td data-label="Unit price">{formatMoney(product.unitPrice, currency)}</td>
-                    <td data-label="Inventory value">{formatMoney(product.inventoryValue, currency)}</td>
+                    <td data-label="Cost">{formatMoney(product.unitCost ?? product.unitPrice, currency)}</td>
+                    <td data-label="Sell">{formatMoney(product.unitPrice, currency)}</td>
+                    <td data-label="Book">{formatMoney(product.inventoryValue, currency)}</td>
+                    <td data-label="Spread" className={(product.lineMargin ?? 0) >= 0 ? "qty-up" : "qty-down"}>{formatMoney(product.lineMargin ?? 0, currency)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -122,7 +136,9 @@ export default function Reports() {
                   <td className="desktop-only" />
                   <td data-label="Quantity">{formatNumber(stats.totalUnits)}</td>
                   <td className="desktop-only" />
-                  <td data-label="Inventory value">{formatMoney(stats.totalValue, currency)}</td>
+                  <td className="desktop-only" />
+                  <td data-label="Book">{formatMoney(stats.totalValue, currency)}</td>
+                  <td data-label="Spread">{formatMoney(stats.spread ?? 0, currency)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -136,9 +152,14 @@ export default function Reports() {
             <h2>Low-stock products</h2>
             <p>Products at or below their minimum, plus products that are out of stock.</p>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={exportLowStock} disabled={alerts.length === 0}>
-            <Download size={16} /> Export CSV
-          </button>
+          <div className="row-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("reorder")} disabled={alerts.length === 0}>
+              Reorder
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={exportLowStock} disabled={alerts.length === 0}>
+              <Download size={16} /> Export CSV
+            </button>
+          </div>
         </div>
         {alerts.length === 0 ? (
           <EmptyState title="No low-stock products" message="Every product is above its minimum stock level." />

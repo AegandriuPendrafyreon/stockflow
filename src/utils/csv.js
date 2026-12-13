@@ -1,4 +1,5 @@
-export const PRODUCT_COLUMNS = ["name", "sku", "category", "quantity", "unit_price", "supplier", "min_stock", "description"]
+export const PRODUCT_COLUMNS = ["name", "sku", "category", "quantity", "unit_cost", "unit_price", "supplier", "min_stock", "description"]
+const REQUIRED_PRODUCT_COLUMNS = ["name", "sku", "category", "quantity", "unit_price", "supplier", "min_stock"]
 
 function escapeCell(value) {
   const text = String(value ?? "")
@@ -63,20 +64,25 @@ export function parseProductCsv(text) {
   const table = parseCsv(text)
   if (table.length === 0) return { rows: [], error: "The file is empty." }
   const headers = table[0].map((header) => header.trim().toLowerCase())
-  const missing = PRODUCT_COLUMNS.filter((column) => column !== "description" && !headers.includes(column))
+  const missing = REQUIRED_PRODUCT_COLUMNS.filter((column) => !headers.includes(column))
   if (missing.length) return { rows: [], error: `Missing columns: ${missing.join(", ")}.` }
   const index = Object.fromEntries(headers.map((header, position) => [header, position]))
-  const rows = table.slice(1).map((line, offset) => ({
-    line: offset + 2,
-    name: line[index.name] ?? "",
-    sku: line[index.sku] ?? "",
-    category: line[index.category] ?? "",
-    quantity: line[index.quantity] ?? "",
-    unitPrice: line[index.unit_price] ?? "",
-    supplier: line[index.supplier] ?? "",
-    minStock: line[index.min_stock] ?? "",
-    description: index.description === undefined ? "" : (line[index.description] ?? ""),
-  }))
+  const rows = table.slice(1).map((line, offset) => {
+    const unitPrice = line[index.unit_price] ?? ""
+    const unitCost = index.unit_cost === undefined ? unitPrice : (line[index.unit_cost] ?? unitPrice)
+    return {
+      line: offset + 2,
+      name: line[index.name] ?? "",
+      sku: line[index.sku] ?? "",
+      category: line[index.category] ?? "",
+      quantity: line[index.quantity] ?? "",
+      unitCost,
+      unitPrice,
+      supplier: line[index.supplier] ?? "",
+      minStock: line[index.min_stock] ?? "",
+      description: index.description === undefined ? "" : (line[index.description] ?? ""),
+    }
+  })
   if (rows.length === 0) return { rows: [], error: "Add at least one product under the header row." }
   return { rows, error: "" }
 }

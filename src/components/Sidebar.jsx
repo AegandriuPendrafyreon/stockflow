@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BarChart3, LayoutDashboard, LogOut, Package, Settings, Tags } from "lucide-react"
+import { ArrowLeftRight, BarChart3, ClipboardList, LayoutDashboard, LogOut, Package, Settings, Tags } from "lucide-react"
 import { PAGES } from "../data/navigation.js"
 import { useAuth } from "../hooks/useAuth.jsx"
 import { useInventory } from "../hooks/useInventory.jsx"
@@ -6,6 +6,7 @@ import { useInventory } from "../hooks/useInventory.jsx"
 const ICONS = {
   dashboard: LayoutDashboard,
   inventory: Package,
+  reorder: ClipboardList,
   categories: Tags,
   movements: ArrowLeftRight,
   reports: BarChart3,

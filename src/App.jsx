@@ -9,6 +9,7 @@ import Categories from "./pages/Categories.jsx"
 import Dashboard from "./pages/Dashboard.jsx"
 import Inventory from "./pages/Inventory.jsx"
 import Onboarding from "./pages/Onboarding.jsx"
+import Reorder from "./pages/Reorder.jsx"
 import Reports from "./pages/Reports.jsx"
 import ResetPassword from "./pages/ResetPassword.jsx"
 import Settings from "./pages/Settings.jsx"
@@ -18,6 +19,7 @@ import StockMovements from "./pages/StockMovements.jsx"
 const PAGE_COMPONENTS = {
   dashboard: Dashboard,
   inventory: Inventory,
+  reorder: Reorder,
   categories: Categories,
   movements: StockMovements,
   reports: Reports,

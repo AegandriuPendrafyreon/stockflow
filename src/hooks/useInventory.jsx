@@ -224,6 +224,7 @@ function LocalInventoryProvider({ children }) {
         sku: row.sku,
         categoryId: category?.id,
         quantity: row.quantity,
+        unitCost: row.unitCost,
         unitPrice: row.unitPrice,
         supplier: row.supplier,
         minStock: row.minStock,

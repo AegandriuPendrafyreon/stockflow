@@ -36,6 +36,7 @@ function toProduct(row) {
     sku: row.sku,
     categoryId: row.category_id,
     quantity: row.quantity,
+    unitCost: Number(row.unit_cost ?? row.unit_price),
     unitPrice: Number(row.unit_price),
     supplier: row.supplier,
     minStock: row.min_stock,
@@ -140,8 +141,23 @@ export async function removeCategory(id) {
   return error ? failure(error) : { ok: true }
 }
 
+async function writeProduct(mode, payload, id) {
+  const query = mode === "insert"
+    ? supabase.from("products").insert(payload).select("id").single()
+    : supabase.from("products").update(payload).eq("id", id)
+  let { data, error } = await query
+  if (error && /unit_cost|schema cache|column/i.test(error.message || "")) {
+    const { unit_cost: _cost, ...rest } = payload
+    const retry = mode === "insert"
+      ? supabase.from("products").insert(rest).select("id").single()
+      : supabase.from("products").update(rest).eq("id", id)
+    ;({ data, error } = await retry)
+  }
+  return { data, error }
+}
+
 export async function createProduct(value) {
-  const { data, error } = await supabase.from("products").insert(productInsertRow(value)).select("id").single()
+  const { data, error } = await writeProduct("insert", productInsertRow(value))
   if (error) return failure(error)
   if (value.quantity > 0) {
     const opened = await createMovement({
@@ -157,7 +173,7 @@ export async function createProduct(value) {
 }
 
 export async function saveProduct(id, value) {
-  const { error } = await supabase.from("products").update(productUpdateRow(value)).eq("id", id)
+  const { error } = await writeProduct("update", productUpdateRow(value), id)
   return error ? failure(error) : { ok: true }
 }
 
@@ -230,6 +246,7 @@ export async function importProducts(drafts) {
       sku: draft.sku,
       categoryId: category.id,
       quantity: draft.quantity,
+      unitCost: draft.unitCost,
       unitPrice: draft.unitPrice,
       supplier: draft.supplier,
       minStock: draft.minStock,
@@ -264,6 +281,7 @@ function demoPayload() {
       name: product.name,
       sku: product.sku,
       quantity: product.quantity,
+      unit_cost: product.unitCost ?? product.unitPrice,
       unit_price: product.unitPrice,
       supplier: product.supplier,
       min_stock: product.minStock,

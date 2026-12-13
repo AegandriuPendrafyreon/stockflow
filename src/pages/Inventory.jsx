@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
-import { Download, Pencil, Plus, Search, Trash2, Upload } from "lucide-react"
+import { Download, Pencil, Plus, ScanLine, Search, Trash2, Upload } from "lucide-react"
+import BarcodeScanner from "../components/BarcodeScanner.jsx"
 import ConfirmDialog from "../components/ConfirmDialog.jsx"
 import EmptyState from "../components/EmptyState.jsx"
 import Notice from "../components/Notice.jsx"
@@ -17,6 +18,7 @@ export default function Inventory({ onNavigate }) {
   const [pendingDelete, setPendingDelete] = useState(null)
   const [notice, setNotice] = useState("")
   const [deleting, setDeleting] = useState(false)
+  const [scanning, setScanning] = useState(false)
 
   const visible = products.filter((product) => {
     const haystack = `${product.name} ${product.sku} ${product.supplier} ${product.categoryName}`.toLowerCase()
@@ -51,6 +53,7 @@ export default function Inventory({ onNavigate }) {
         product.sku,
         product.categoryName,
         product.quantity,
+        product.unitCost ?? product.unitPrice,
         product.unitPrice,
         product.supplier,
         product.minStock,
@@ -114,6 +117,9 @@ export default function Inventory({ onNavigate }) {
               placeholder="Search name, SKU, or supplier"
               onChange={(event) => updateFilters({ search: event.target.value })}
             />
+            <button type="button" className="icon-button" aria-label="Scan barcode" onClick={() => setScanning(true)}>
+              <ScanLine size={16} />
+            </button>
           </div>
           <label className="filter">
             <span className="sr-only">Category</span>
@@ -165,7 +171,8 @@ export default function Inventory({ onNavigate }) {
                   <th>SKU</th>
                   <th>Category</th>
                   <th>Quantity</th>
-                  <th>Unit price</th>
+                  <th>Cost</th>
+                  <th>Sell</th>
                   <th>Supplier</th>
                   <th>Stock status</th>
                   <th>Actions</th>
@@ -183,7 +190,8 @@ export default function Inventory({ onNavigate }) {
                     <td data-label="SKU">{product.sku}</td>
                     <td data-label="Category">{product.categoryName}</td>
                     <td data-label="Quantity">{formatNumber(product.quantity)}</td>
-                    <td data-label="Unit price">{formatMoney(product.unitPrice, settings.currency)}</td>
+                    <td data-label="Cost">{formatMoney(product.unitCost ?? product.unitPrice, settings.currency)}</td>
+                    <td data-label="Sell">{formatMoney(product.unitPrice, settings.currency)}</td>
                     <td data-label="Supplier">{product.supplier}</td>
                     <td data-label="Stock status"><StatusBadge status={product.status} /></td>
                     <td data-label="Actions">
@@ -204,6 +212,16 @@ export default function Inventory({ onNavigate }) {
         )}
       </section>
 
+      {scanning ? (
+        <BarcodeScanner
+          title="Scan a product SKU"
+          onClose={() => setScanning(false)}
+          onDetect={(code) => {
+            setScanning(false)
+            updateFilters({ search: code })
+          }}
+        />
+      ) : null}
       {editor ? (
         <ProductForm
           key={editor.product?.id ?? "new"}

@@ -11,6 +11,7 @@ function toDraft(product, categories) {
       sku: "",
       categoryId: categories.length === 1 ? categories[0].id : "",
       quantity: "",
+      unitCost: "",
       unitPrice: "",
       supplier: "",
       minStock: "",
@@ -22,6 +23,7 @@ function toDraft(product, categories) {
     sku: product.sku,
     categoryId: product.categoryId,
     quantity: String(product.quantity),
+    unitCost: Number(product.unitCost ?? product.unitPrice).toFixed(2),
     unitPrice: Number(product.unitPrice).toFixed(2),
     supplier: product.supplier,
     minStock: String(product.minStock),
@@ -92,7 +94,10 @@ export default function ProductForm({ product, categories, onSubmit, onClose }) 
               onChange={(event) => change("quantity", event.target.value)}
             />
           </Field>
-          <Field id="product-price" label="Unit price" error={errors.unitPrice}>
+          <Field id="product-cost" label="Unit cost" error={errors.unitCost} hint="What you pay. Book value uses this.">
+            <input id="product-cost" inputMode="decimal" value={draft.unitCost} placeholder="0.00" autoComplete="off" onChange={(event) => change("unitCost", event.target.value)} />
+          </Field>
+          <Field id="product-price" label="Selling price" error={errors.unitPrice} hint="What you charge. Mark uses this.">
             <input id="product-price" inputMode="decimal" value={draft.unitPrice} placeholder="0.00" autoComplete="off" onChange={(event) => change("unitPrice", event.target.value)} />
           </Field>
           <Field id="product-min" label="Minimum stock" error={errors.minStock} hint="Alerts appear when quantity is above zero and at or below this number.">

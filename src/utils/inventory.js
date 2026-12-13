@@ -77,8 +77,13 @@ export function validateProduct(draft, products, editingId) {
   else if (quantity > 1000000) errors.quantity = "Enter a quantity of 1,000,000 or less."
 
   const unitPrice = parsePrice(draft.unitPrice)
-  if (unitPrice === null) errors.unitPrice = "Enter a price with up to two decimal places, such as 12.50."
-  else if (unitPrice > 1000000) errors.unitPrice = "Enter a price of 1,000,000 or less."
+  if (unitPrice === null) errors.unitPrice = "Enter a selling price with up to two decimal places, such as 12.50."
+  else if (unitPrice > 1000000) errors.unitPrice = "Enter a selling price of 1,000,000 or less."
+
+  const costSource = draft.unitCost === undefined || String(draft.unitCost).trim() === "" ? draft.unitPrice : draft.unitCost
+  const unitCost = parsePrice(costSource)
+  if (unitCost === null) errors.unitCost = "Enter a cost with up to two decimal places, such as 8.25."
+  else if (unitCost > 1000000) errors.unitCost = "Enter a cost of 1,000,000 or less."
 
   if (!supplier) errors.supplier = "Enter a supplier."
   else if (supplier.length > 80) errors.supplier = "Use 80 characters or fewer."
@@ -91,7 +96,7 @@ export function validateProduct(draft, products, editingId) {
 
   return {
     errors,
-    value: hasErrors(errors) ? null : { name, sku, supplier, description, categoryId: draft.categoryId, quantity, unitPrice, minStock },
+    value: hasErrors(errors) ? null : { name, sku, supplier, description, categoryId: draft.categoryId, quantity, unitCost, unitPrice, minStock },
   }
 }
 
@@ -166,13 +171,24 @@ export function validateSettings(draft) {
 export function buildProducts(products, categories) {
   const names = new Map(categories.map((category) => [category.id, category.name]))
   return products
-    .map((product) => ({
-      ...product,
-      description: product.description ?? "",
-      categoryName: names.get(product.categoryId) ?? "Uncategorized",
-      status: getStockStatus(product),
-      inventoryValue: lineValue(product.quantity, product.unitPrice),
-    }))
+    .map((product) => {
+      const unitPrice = Number(product.unitPrice) || 0
+      const unitCost = product.unitCost == null ? unitPrice : Number(product.unitCost) || 0
+      const inventoryValue = lineValue(product.quantity, unitCost)
+      const retailValue = lineValue(product.quantity, unitPrice)
+      return {
+        ...product,
+        unitCost,
+        unitPrice,
+        description: product.description ?? "",
+        categoryName: names.get(product.categoryId) ?? "Uncategorized",
+        status: getStockStatus(product),
+        inventoryValue,
+        retailValue,
+        unitMargin: Math.round((unitPrice - unitCost) * 100) / 100,
+        lineMargin: Math.round((retailValue - inventoryValue) * 100) / 100,
+      }
+    })
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -180,10 +196,13 @@ export function buildStats(products) {
   const lowStock = products.filter((product) => product.status === "low").length
   const outOfStock = products.filter((product) => product.status === "out").length
   const totalValue = Math.round(products.reduce((sum, product) => sum + product.inventoryValue, 0) * 100) / 100
+  const retailValue = Math.round(products.reduce((sum, product) => sum + product.retailValue, 0) * 100) / 100
   const totalUnits = products.reduce((sum, product) => sum + product.quantity, 0)
   return {
     totalProducts: products.length,
     totalValue,
+    retailValue,
+    spread: Math.round((retailValue - totalValue) * 100) / 100,
     lowStock,
     outOfStock,
     inStock: products.length - lowStock - outOfStock,

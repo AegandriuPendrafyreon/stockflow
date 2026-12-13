@@ -21,6 +21,13 @@ test("accepts a product with whole quantity and a two-decimal price", () => {
   const result = validateProduct(validProduct, products)
   assert.equal(result.value.quantity, 3)
   assert.equal(result.value.unitPrice, 12.5)
+  assert.equal(result.value.unitCost, 12.5)
+})
+
+test("keeps cost separate from selling price", () => {
+  const result = validateProduct({ ...validProduct, unitCost: "8.25" }, products)
+  assert.equal(result.value.unitCost, 8.25)
+  assert.equal(result.value.unitPrice, 12.5)
 })
 
 test("rejects a duplicate SKU", () => {

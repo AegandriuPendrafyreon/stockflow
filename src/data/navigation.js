@@ -10,6 +10,11 @@ export const PAGES = [
     description: "Blotter for every SKU on the book.",
   },
   {
+    id: "reorder",
+    label: "Reorder",
+    description: "Receive purchases for names at or below minimum.",
+  },
+  {
     id: "categories",
     label: "Categories",
     description: "Sector groups for the catalog.",

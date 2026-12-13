@@ -1,14 +1,18 @@
 import { AlertTriangle, ArrowLeftRight, Boxes, CircleDollarSign, Package, PackageX } from "lucide-react"
-import { DEFAULT_FILTERS, useInventory } from "../hooks/useInventory.jsx"
-import { formatMoney, formatNumber, formatShare, formatDate } from "../utils/format.js"
+import { useMemo } from "react"
+import BookChart from "../components/BookChart.jsx"
 import EmptyState from "../components/EmptyState.jsx"
 import StatCard from "../components/StatCard.jsx"
 import StatusBadge from "../components/StatusBadge.jsx"
+import { DEFAULT_FILTERS, useInventory } from "../hooks/useInventory.jsx"
+import { buildBookSeries } from "../utils/bookSeries.js"
+import { formatMoney, formatNumber, formatShare, formatDate } from "../utils/format.js"
 
 export default function Dashboard({ onNavigate }) {
   const { products, movements, stats, alerts, categorySummaries, settings, updateFilters } = useInventory()
   const recent = movements.slice(0, 6)
   const topProducts = [...products].sort((a, b) => b.inventoryValue - a.inventoryValue).slice(0, 5)
+  const series = useMemo(() => buildBookSeries(products, movements, { days: 30 }), [products, movements])
 
   function openInventory(status, search = "") {
     updateFilters({ ...DEFAULT_FILTERS, status, search })
@@ -18,11 +22,13 @@ export default function Dashboard({ onNavigate }) {
   return (
     <div className="page desk-page">
       <section className="stats-grid" aria-label="Desk marks">
-        <StatCard label="Book size" value={formatNumber(stats.totalProducts)} hint="Active catalog" icon={Package} tone="blue" onClick={() => openInventory("all")} />
-        <StatCard label="Mark to market" value={formatMoney(stats.totalValue, settings.currency)} hint={`${formatNumber(stats.totalUnits)} units on hand`} icon={CircleDollarSign} tone="green" onClick={() => onNavigate("reports")} />
-        <StatCard label="Low marks" value={formatNumber(stats.lowStock)} hint="Above zero, at or below minimum" icon={AlertTriangle} tone="amber" onClick={() => openInventory("low")} />
-        <StatCard label="Flat / out" value={formatNumber(stats.outOfStock)} hint="Quantity is zero" icon={PackageX} tone="red" onClick={() => openInventory("out")} />
+        <StatCard label="Book" value={formatMoney(stats.totalValue, settings.currency)} hint={`${formatNumber(stats.totalUnits)} units at cost`} icon={Package} tone="blue" onClick={() => onNavigate("reports")} />
+        <StatCard label="Mark" value={formatMoney(stats.retailValue ?? stats.totalValue, settings.currency)} hint="Quantity × selling price" icon={CircleDollarSign} tone="green" onClick={() => onNavigate("reports")} />
+        <StatCard label="Spread" value={formatMoney(stats.spread ?? 0, settings.currency)} hint="Mark minus book" icon={AlertTriangle} tone={(stats.spread ?? 0) >= 0 ? "green" : "red"} onClick={() => onNavigate("reports")} />
+        <StatCard label="Flat / out" value={formatNumber(stats.outOfStock)} hint={`${formatNumber(stats.lowStock)} low`} icon={PackageX} tone="red" onClick={() => openInventory("out")} />
       </section>
+
+      {products.length > 0 ? <BookChart series={series} currency={settings.currency} /> : null}
 
       <section className="dashboard-grid">
         <article className="panel">
@@ -66,6 +72,9 @@ export default function Dashboard({ onNavigate }) {
               <h2>Low-stock notifications</h2>
               <p>Items that need a reorder, including items with none left.</p>
             </div>
+            {alerts.length > 0 ? (
+              <button type="button" className="btn btn-secondary" onClick={() => onNavigate("reorder")}>Reorder</button>
+            ) : null}
           </div>
           {alerts.length === 0 ? (
             <EmptyState title="All stock looks healthy" message="Nothing is at or below its minimum." />

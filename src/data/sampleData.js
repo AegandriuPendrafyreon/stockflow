@@ -37,7 +37,10 @@ const MOVEMENTS = [
 
 export function createSampleState() {
   return {
-    products: PRODUCTS.map((product) => ({ ...product })),
+    products: PRODUCTS.map((product) => ({
+      ...product,
+      unitCost: Math.round(product.unitPrice * 0.62 * 100) / 100,
+    })),
     categories: CATEGORIES.map((category) => ({ ...category })),
     movements: MOVEMENTS.map((movement) => ({ ...movement })),
     settings: {

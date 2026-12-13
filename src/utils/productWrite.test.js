@@ -7,6 +7,7 @@ const sample = {
   name: "Cable",
   sku: "ELEC-1",
   quantity: 12,
+  unitCost: 2.8,
   unitPrice: 4.5,
   supplier: "TechSource",
   minStock: 2,
@@ -21,4 +22,5 @@ test("editing a product cannot send a new quantity", () => {
   const row = productUpdateRow(sample)
   assert.equal(Object.hasOwn(row, "quantity"), false)
   assert.equal(row.unit_price, 4.5)
+  assert.equal(row.unit_cost, 2.8)
 })

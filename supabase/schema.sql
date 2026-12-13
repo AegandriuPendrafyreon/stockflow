@@ -27,6 +27,7 @@ create table if not exists public.products (
   name text not null,
   sku text not null,
   quantity integer not null check (quantity >= 0),
+  unit_cost numeric(12, 2) not null default 0 check (unit_cost >= 0),
   unit_price numeric(12, 2) not null check (unit_price >= 0),
   supplier text not null,
   min_stock integer not null check (min_stock >= 0),
@@ -57,6 +58,13 @@ create index if not exists products_user_idx on public.products (user_id);
 create index if not exists movements_user_idx on public.movements (user_id, movement_date desc);
 
 alter table public.profiles add column if not exists setup_complete boolean not null default false;
+
+alter table public.products add column if not exists unit_cost numeric(12, 2);
+update public.products set unit_cost = unit_price where unit_cost is null;
+alter table public.products alter column unit_cost set default 0;
+alter table public.products alter column unit_cost set not null;
+alter table public.products drop constraint if exists products_unit_cost_check;
+alter table public.products add constraint products_unit_cost_check check (unit_cost >= 0);
 
 -- Row Level Security: the database itself rejects rows that belong to someone else.
 alter table public.profiles enable row level security;
@@ -342,7 +350,7 @@ begin
     end if;
 
     insert into public.products (
-      user_id, category_id, name, sku, quantity, unit_price, supplier, min_stock, description
+      user_id, category_id, name, sku, quantity, unit_cost, unit_price, supplier, min_stock, description
     )
     values (
       uid,
@@ -350,6 +358,7 @@ begin
       left(btrim(product ->> 'name'), 80),
       left(btrim(product ->> 'sku'), 40),
       least(greatest(coalesce((product ->> 'quantity')::integer, 0), 0), 1000000),
+      least(greatest(coalesce((product ->> 'unit_cost')::numeric, (product ->> 'unit_price')::numeric, 0), 0), 1000000),
       least(greatest(coalesce((product ->> 'unit_price')::numeric, 0), 0), 1000000),
       left(btrim(coalesce(product ->> 'supplier', '')), 80),
       least(greatest(coalesce((product ->> 'min_stock')::integer, 0), 0), 1000000),
