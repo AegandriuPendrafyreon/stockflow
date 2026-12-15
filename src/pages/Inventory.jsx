@@ -20,13 +20,16 @@ export default function Inventory({ onNavigate }) {
   const [deleting, setDeleting] = useState(false)
   const [scanning, setScanning] = useState(false)
 
+  const locations = [...new Set(products.map((product) => product.location).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const visible = products.filter((product) => {
-    const haystack = `${product.name} ${product.sku} ${product.supplier} ${product.categoryName}`.toLowerCase()
+    const haystack = `${product.name} ${product.sku} ${product.supplier} ${product.categoryName} ${product.location || ""}`.toLowerCase()
     const matchesSearch = haystack.includes(filters.search.trim().toLowerCase())
     const matchesCategory = filters.categoryId === "all" || product.categoryId === filters.categoryId
-    return matchesSearch && matchesCategory && matchesStatus(product, filters.status)
+    const matchesLocation = filters.location === "all"
+      || (filters.location === "unset" ? !product.location : product.location === filters.location)
+    return matchesSearch && matchesCategory && matchesLocation && matchesStatus(product, filters.status)
   })
-  const filtersActive = filters.search !== "" || filters.categoryId !== "all" || filters.status !== "all"
+  const filtersActive = filters.search !== "" || filters.categoryId !== "all" || filters.location !== "all" || filters.status !== "all"
 
   function openCreate() {
     if (categories.length === 0) {
@@ -57,6 +60,7 @@ export default function Inventory({ onNavigate }) {
         product.unitPrice,
         product.supplier,
         product.minStock,
+        product.location ?? "",
         product.description,
       ]),
     ])
@@ -131,6 +135,16 @@ export default function Inventory({ onNavigate }) {
             </select>
           </label>
           <label className="filter">
+            <span className="sr-only">Location</span>
+            <select value={filters.location || "all"} onChange={(event) => updateFilters({ location: event.target.value })}>
+              <option value="all">All locations</option>
+              <option value="unset">No location</option>
+              {locations.map((location) => (
+                <option key={location} value={location}>{location}</option>
+              ))}
+            </select>
+          </label>
+          <label className="filter">
             <span className="sr-only">Stock status</span>
             <select value={filters.status} onChange={(event) => updateFilters({ status: event.target.value })}>
               <option value="all">All statuses</option>
@@ -174,6 +188,7 @@ export default function Inventory({ onNavigate }) {
                   <th>Cost</th>
                   <th>Sell</th>
                   <th>Supplier</th>
+                  <th>Location</th>
                   <th>Stock status</th>
                   <th>Actions</th>
                 </tr>
@@ -193,6 +208,7 @@ export default function Inventory({ onNavigate }) {
                     <td data-label="Cost">{formatMoney(product.unitCost ?? product.unitPrice, settings.currency)}</td>
                     <td data-label="Sell">{formatMoney(product.unitPrice, settings.currency)}</td>
                     <td data-label="Supplier">{product.supplier}</td>
+                    <td data-label="Location">{product.location || "—"}</td>
                     <td data-label="Stock status"><StatusBadge status={product.status} /></td>
                     <td data-label="Actions">
                       <div className="row-actions">

@@ -1087,6 +1087,10 @@ button { cursor: pointer; }
       max(28px, env(safe-area-inset-bottom, 0px))
       max(14px, env(safe-area-inset-left, 0px));
   }
+
+  .digest-banner {
+    margin-inline: max(14px, env(safe-area-inset-left, 0px)) max(14px, env(safe-area-inset-right, 0px));
+  }
 }
 
 @media (max-width: 760px) {
@@ -1841,6 +1845,34 @@ button { cursor: pointer; }
   .gate-panel { padding: 18px 14px; }
   .gate-cta { display: none; }
   .gate-readout { display: none; }
+}
+
+.digest-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 24px 0;
+  padding: 12px 14px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 8px;
+}
+
+.digest-banner strong { color: #fff; }
+
+.digest-banner p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.digest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .chart-panel { overflow: hidden; }

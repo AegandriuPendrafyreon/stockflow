@@ -10,6 +10,7 @@ export function productInsertRow(value) {
     unit_price: value.unitPrice,
     supplier: value.supplier,
     min_stock: value.minStock,
+    location: value.location ?? "",
     description: value.description,
   }
 }
@@ -23,6 +24,7 @@ export function productUpdateRow(value) {
     unit_price: value.unitPrice,
     supplier: value.supplier,
     min_stock: value.minStock,
+    location: value.location ?? "",
     description: value.description,
   }
 }

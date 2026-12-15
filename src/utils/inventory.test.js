@@ -39,7 +39,7 @@ test("rejects a duplicate SKU", () => {
 test("rejects a removal larger than the quantity on hand", () => {
   const result = validateMovement({
     productId: "p1",
-    type: "removal",
+    kind: "sale",
     quantity: "5",
     date: "2026-12-07",
     reason: "Sale",
@@ -48,13 +48,27 @@ test("rejects a removal larger than the quantity on hand", () => {
   assert.match(result.errors.quantity, /Only 4 on hand/)
 })
 
-test("accepts a removal that stays within the quantity on hand", () => {
+test("accepts a typed sale that stays within the quantity on hand", () => {
   const result = validateMovement({
     productId: "p1",
-    type: "removal",
+    kind: "sale",
     quantity: "4",
     date: "2026-12-07",
     reason: "Sale",
   }, products)
   assert.equal(result.value.nextQuantity, 0)
+  assert.equal(result.value.kind, "sale")
+  assert.equal(result.value.type, "removal")
+})
+
+test("accepts a receipt kind as an addition", () => {
+  const result = validateMovement({
+    productId: "p1",
+    kind: "receipt",
+    quantity: "2",
+    date: "2026-12-07",
+    reason: "Purchase received",
+  }, products)
+  assert.equal(result.value.type, "addition")
+  assert.equal(result.value.nextQuantity, 6)
 })

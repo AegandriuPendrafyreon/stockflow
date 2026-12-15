@@ -3,12 +3,15 @@ import { Menu, MessagesSquare } from "lucide-react"
 import { PAGES } from "../data/navigation.js"
 import { useInventory } from "../hooks/useInventory.jsx"
 import { formatLongDate } from "../utils/format.js"
+import { digestSeenToday } from "../utils/movements.js"
 import Assistant from "./Assistant.jsx"
+import DigestBanner from "./DigestBanner.jsx"
 import Sidebar from "./Sidebar.jsx"
 
 export default function Layout({ page, children, onNavigate }) {
   const [open, setOpen] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const [digestOpen, setDigestOpen] = useState(() => !digestSeenToday())
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString("en-US", {
       hour: "2-digit",
@@ -18,8 +21,9 @@ export default function Layout({ page, children, onNavigate }) {
       timeZone: "America/Chicago",
     }),
   )
-  const { warning } = useInventory()
+  const { warning, alerts, settings } = useInventory()
   const current = PAGES.find((item) => item.id === page) ?? PAGES[0]
+  const showDigest = digestOpen && settings.lowStockDigest !== false && alerts.length > 0 && page !== "reorder"
 
   useEffect(() => {
     document.title = `${current.label} · StockFlow`
@@ -72,6 +76,14 @@ export default function Layout({ page, children, onNavigate }) {
           </div>
         </header>
         {warning ? <p className="storage-warning">{warning}</p> : null}
+        {showDigest ? (
+          <DigestBanner
+            alerts={alerts}
+            settings={settings}
+            onOpenReorder={() => onNavigate("reorder")}
+            onDismiss={() => setDigestOpen(false)}
+          />
+        ) : null}
         <main id="main" className="content">{children}</main>
       </div>
       {assistantOpen ? <Assistant onClose={() => setAssistantOpen(false)} onNavigate={onNavigate} /> : null}

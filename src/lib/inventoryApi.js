@@ -40,6 +40,7 @@ function toProduct(row) {
     unitPrice: Number(row.unit_price),
     supplier: row.supplier,
     minStock: row.min_stock,
+    location: row.location ?? "",
     description: row.description ?? "",
   }
 }
@@ -51,6 +52,7 @@ function toMovement(row) {
     productName: row.product_name,
     sku: row.sku,
     type: row.type,
+    kind: row.kind || (row.type === "removal" ? "sale" : "receipt"),
     quantity: row.quantity,
     reason: row.reason,
     date: row.movement_date,
@@ -63,6 +65,7 @@ function toSettings(row) {
     businessName: row?.business_name || "My business",
     currency: row?.currency || "USD",
     setupComplete: row?.setup_complete === true,
+    lowStockDigest: row?.low_stock_digest !== false,
   }
 }
 
@@ -146,11 +149,15 @@ async function writeProduct(mode, payload, id) {
     ? supabase.from("products").insert(payload).select("id").single()
     : supabase.from("products").update(payload).eq("id", id)
   let { data, error } = await query
-  if (error && /unit_cost|schema cache|column/i.test(error.message || "")) {
-    const { unit_cost: _cost, ...rest } = payload
+  if (error && /unit_cost|location|schema cache|column/i.test(error.message || "")) {
+    const { unit_cost: _cost, location: _location, ...rest } = payload
+    const stripped = /location/i.test(error.message || "") ? { ...payload, location: undefined } : rest
+    const clean = Object.fromEntries(Object.entries(stripped).filter(([, value]) => value !== undefined))
+    if (/unit_cost/i.test(error.message || "")) delete clean.unit_cost
+    if (/location/i.test(error.message || "")) delete clean.location
     const retry = mode === "insert"
-      ? supabase.from("products").insert(rest).select("id").single()
-      : supabase.from("products").update(rest).eq("id", id)
+      ? supabase.from("products").insert(clean).select("id").single()
+      : supabase.from("products").update(clean).eq("id", id)
     ;({ data, error } = await retry)
   }
   return { data, error }
@@ -183,18 +190,30 @@ export async function removeProduct(id) {
 }
 
 export async function createMovement(value) {
-  const { data, error } = await supabase.rpc("record_stock_movement", {
+  const payload = {
     p_product_id: value.product.id,
     p_type: value.type,
     p_quantity: value.quantity,
     p_date: value.date,
     p_reason: value.reason,
-  })
+    p_kind: value.kind || (value.type === "removal" ? "sale" : "receipt"),
+  }
+  let { data, error } = await supabase.rpc("record_stock_movement", payload)
+  if (error && /p_kind|function|could not find|schema cache/i.test(error.message || "")) {
+    ;({ data, error } = await supabase.rpc("record_stock_movement", {
+      p_product_id: payload.p_product_id,
+      p_type: payload.p_type,
+      p_quantity: payload.p_quantity,
+      p_date: payload.p_date,
+      p_reason: payload.p_reason,
+    }))
+  }
   if (error) return failure(error)
   return {
     ok: true,
     productName: data.product_name,
     type: data.type,
+    kind: data.kind || payload.p_kind,
     quantity: data.quantity,
     nextQuantity: data.next_quantity,
   }
@@ -208,7 +227,12 @@ export async function saveSettings(value) {
     currency: value.currency,
   }
   if (value.setupComplete === true) patch.setup_complete = true
-  const { error } = await supabase.from("profiles").update(patch).eq("user_id", user.id)
+  if (typeof value.lowStockDigest === "boolean") patch.low_stock_digest = value.lowStockDigest
+  let { error } = await supabase.from("profiles").update(patch).eq("user_id", user.id)
+  if (error && /low_stock_digest|schema cache|column/i.test(error.message || "")) {
+    const { low_stock_digest: _digest, ...rest } = patch
+    ;({ error } = await supabase.from("profiles").update(rest).eq("user_id", user.id))
+  }
   return error ? failure(error) : { ok: true }
 }
 
@@ -250,6 +274,7 @@ export async function importProducts(drafts) {
       unitPrice: draft.unitPrice,
       supplier: draft.supplier,
       minStock: draft.minStock,
+      location: draft.location,
       description: draft.description,
     }, products)
     if (!validation.value) {
@@ -285,12 +310,14 @@ function demoPayload() {
       unit_price: product.unitPrice,
       supplier: product.supplier,
       min_stock: product.minStock,
+      location: product.location ?? "",
       description: product.description,
     })),
     movements: sample.movements.map((movement) => ({
       sku: movement.sku,
       product_name: movement.productName,
       type: movement.type,
+      kind: movement.kind || (movement.type === "removal" ? "sale" : "receipt"),
       quantity: movement.quantity,
       reason: movement.reason,
       movement_date: movement.date,

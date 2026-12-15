@@ -1,4 +1,4 @@
-export const PRODUCT_COLUMNS = ["name", "sku", "category", "quantity", "unit_cost", "unit_price", "supplier", "min_stock", "description"]
+export const PRODUCT_COLUMNS = ["name", "sku", "category", "quantity", "unit_cost", "unit_price", "supplier", "min_stock", "location", "description"]
 const REQUIRED_PRODUCT_COLUMNS = ["name", "sku", "category", "quantity", "unit_price", "supplier", "min_stock"]
 
 function escapeCell(value) {
@@ -80,6 +80,7 @@ export function parseProductCsv(text) {
       unitPrice,
       supplier: line[index.supplier] ?? "",
       minStock: line[index.min_stock] ?? "",
+      location: index.location === undefined ? "" : (line[index.location] ?? ""),
       description: index.description === undefined ? "" : (line[index.description] ?? ""),
     }
   })

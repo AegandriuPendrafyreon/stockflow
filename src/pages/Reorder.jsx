@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react"
-import { ScanLine } from "lucide-react"
+import { Download, Mail, ScanLine } from "lucide-react"
 import BarcodeScanner from "../components/BarcodeScanner.jsx"
 import EmptyState from "../components/EmptyState.jsx"
 import Notice from "../components/Notice.jsx"
 import StatusBadge from "../components/StatusBadge.jsx"
 import { useInventory } from "../hooks/useInventory.jsx"
 import { suggestedReceiveQty } from "../utils/bookSeries.js"
+import { downloadCsv } from "../utils/csv.js"
 import { formatMoney, formatNumber, todayInputValue } from "../utils/format.js"
 import { shortfall } from "../utils/inventory.js"
+import { digestMailto } from "../utils/movements.js"
 
 export default function Reorder({ onNavigate }) {
   const { alerts, recordMovement, settings } = useInventory()
@@ -30,12 +32,37 @@ export default function Reorder({ onNavigate }) {
 
   const totalCost = rows.reduce((sum, row) => sum + row.cost, 0)
 
+  function exportReorder() {
+    downloadCsv("stockflow-reorder.csv", [
+      ["product", "sku", "supplier", "location", "on_hand", "minimum", "needed", "suggested_receive", "unit_cost", "restock_cost"],
+      ...rows.map((row) => [
+        row.product.name,
+        row.product.sku,
+        row.product.supplier,
+        row.product.location || "",
+        row.product.quantity,
+        row.product.minStock,
+        shortfall(row.product),
+        row.suggested,
+        row.product.unitCost ?? row.product.unitPrice,
+        Math.round(row.cost * 100) / 100,
+      ]),
+    ])
+  }
+
+  function emailDigest() {
+    window.location.href = digestMailto(alerts, {
+      businessName: settings.businessName || "StockFlow",
+      currency,
+    })
+  }
+
   async function receive(row) {
     setBusyId(row.product.id)
     setError("")
     const result = await recordMovement({
       productId: row.product.id,
-      type: "addition",
+      kind: "receipt",
       quantity: String(row.quantity),
       date: todayInputValue(),
       reason: `Purchase received from ${row.product.supplier}`,
@@ -70,9 +97,17 @@ export default function Reorder({ onNavigate }) {
             <h2>Reorder blotter</h2>
             <p>Suggested quantity fills to the minimum. Receive writes a purchase onto the ledger.</p>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => setScanning(true)} disabled={alerts.length === 0}>
-            <ScanLine size={16} /> Scan SKU
-          </button>
+          <div className="row-actions">
+            <button type="button" className="btn btn-secondary" onClick={emailDigest} disabled={alerts.length === 0}>
+              <Mail size={16} /> Email digest
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={exportReorder} disabled={alerts.length === 0}>
+              <Download size={16} /> Export CSV
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setScanning(true)} disabled={alerts.length === 0}>
+              <ScanLine size={16} /> Scan SKU
+            </button>
+          </div>
         </div>
         {rows.length === 0 ? (
           <EmptyState
@@ -91,6 +126,7 @@ export default function Reorder({ onNavigate }) {
                   <tr>
                     <th>Product</th>
                     <th>Supplier</th>
+                    <th>Location</th>
                     <th>On hand</th>
                     <th>Needed</th>
                     <th>Receive</th>
@@ -109,6 +145,7 @@ export default function Reorder({ onNavigate }) {
                         </div>
                       </td>
                       <td data-label="Supplier">{row.product.supplier}</td>
+                      <td data-label="Location">{row.product.location || "—"}</td>
                       <td data-label="On hand">{formatNumber(row.product.quantity)}</td>
                       <td data-label="Needed">{formatNumber(shortfall(row.product) || row.suggested)}</td>
                       <td data-label="Receive">

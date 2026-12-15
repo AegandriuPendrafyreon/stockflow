@@ -14,6 +14,7 @@ function toDraft(product, categories) {
       unitCost: "",
       unitPrice: "",
       supplier: "",
+      location: "",
       minStock: "",
       description: "",
     }
@@ -26,6 +27,7 @@ function toDraft(product, categories) {
     unitCost: Number(product.unitCost ?? product.unitPrice).toFixed(2),
     unitPrice: Number(product.unitPrice).toFixed(2),
     supplier: product.supplier,
+    location: product.location ?? "",
     minStock: String(product.minStock),
     description: product.description ?? "",
   }
@@ -78,6 +80,9 @@ export default function ProductForm({ product, categories, onSubmit, onClose }) 
           </Field>
           <Field id="product-supplier" label="Supplier" error={errors.supplier}>
             <input id="product-supplier" value={draft.supplier} maxLength={80} autoComplete="off" onChange={(event) => change("supplier", event.target.value)} />
+          </Field>
+          <Field id="product-location" label="Location" error={errors.location} hint="Warehouse, shelf, or bin.">
+            <input id="product-location" value={draft.location} maxLength={80} autoComplete="off" placeholder="Aisle B / Bin 12" onChange={(event) => change("location", event.target.value)} />
           </Field>
           <Field
             id="product-quantity"

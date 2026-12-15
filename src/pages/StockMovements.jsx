@@ -7,32 +7,45 @@ import { useInventory } from "../hooks/useInventory.jsx"
 import { downloadCsv } from "../utils/csv.js"
 import { formatDate, formatNumber } from "../utils/format.js"
 import { describeMovementProduct } from "../utils/inventory.js"
+import { MOVEMENT_KINDS, inferMovementKind, movementKindLabel } from "../utils/movements.js"
 
 export default function StockMovements({ onNavigate }) {
   const { products, movements, recordMovement } = useInventory()
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState("")
   const [search, setSearch] = useState("")
-  const [type, setType] = useState("all")
+  const [kind, setKind] = useState("all")
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
 
   const visible = movements.filter((movement) => {
     const described = describeMovementProduct(movement, products)
-    const haystack = `${described.name} ${described.sku} ${movement.reason}`.toLowerCase()
+    const haystack = `${described.name} ${described.sku} ${movement.reason} ${movementKindLabel(movement)}`.toLowerCase()
     const matchesSearch = haystack.includes(search.trim().toLowerCase())
-    const matchesType = type === "all" || movement.type === type
+    const movementKindId = inferMovementKind(movement)
+    const matchesKind = kind === "all"
+      || kind === movementKindId
+      || (kind === "addition" && movement.type === "addition")
+      || (kind === "removal" && movement.type === "removal")
     const matchesFrom = !from || movement.date >= from
     const matchesTo = !to || movement.date <= to
-    return matchesSearch && matchesType && matchesFrom && matchesTo
+    return matchesSearch && matchesKind && matchesFrom && matchesTo
   })
 
   function exportMovements() {
     downloadCsv("stockflow-movements.csv", [
-      ["date", "product", "sku", "type", "quantity", "reason"],
+      ["date", "product", "sku", "kind", "direction", "quantity", "reason"],
       ...visible.map((movement) => {
         const described = describeMovementProduct(movement, products)
-        return [movement.date, described.name, described.sku, movement.type, movement.quantity, movement.reason]
+        return [
+          movement.date,
+          described.name,
+          described.sku,
+          inferMovementKind(movement),
+          movement.type,
+          movement.quantity,
+          movement.reason,
+        ]
       }),
     ])
   }
@@ -40,8 +53,7 @@ export default function StockMovements({ onNavigate }) {
   async function saveMovement(draft) {
     const result = await recordMovement(draft)
     if (!result.ok) return result
-    const verb = result.type === "addition" ? "addition" : "removal"
-    setNotice(`Recorded a stock ${verb} of ${formatNumber(result.quantity)} for ${result.productName}. New quantity: ${formatNumber(result.nextQuantity)}.`)
+    setNotice(`Recorded ${movementKindLabel(result)} of ${formatNumber(result.quantity)} for ${result.productName}. New quantity: ${formatNumber(result.nextQuantity)}.`)
     setOpen(false)
     return result
   }
@@ -66,10 +78,13 @@ export default function StockMovements({ onNavigate }) {
           </label>
           <label className="filter">
             <span className="sr-only">Movement type</span>
-            <select value={type} onChange={(event) => setType(event.target.value)}>
+            <select value={kind} onChange={(event) => setKind(event.target.value)}>
               <option value="all">All movements</option>
-              <option value="addition">Additions</option>
-              <option value="removal">Removals</option>
+              {MOVEMENT_KINDS.map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+              <option value="addition">All additions</option>
+              <option value="removal">All removals</option>
             </select>
           </label>
           <button type="button" className="btn btn-secondary" onClick={exportMovements} disabled={visible.length === 0}>
@@ -122,7 +137,7 @@ export default function StockMovements({ onNavigate }) {
                       </td>
                       <td data-label="Type">
                         <span className={movement.type === "addition" ? "badge badge-in" : "badge badge-out"}>
-                          {movement.type === "addition" ? "Addition" : "Removal"}
+                          {movementKindLabel(movement)}
                         </span>
                       </td>
                       <td data-label="Quantity" className={movement.type === "addition" ? "qty-up" : "qty-down"}>

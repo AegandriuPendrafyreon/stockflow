@@ -1,4 +1,5 @@
 import { lineValue } from "./format.js"
+import { inferMovementKind, movementKind, resolveMovementType } from "./movements.js"
 
 export const CURRENCIES = [
   { code: "USD", label: "USD — US Dollar" },
@@ -59,6 +60,7 @@ export function validateProduct(draft, products, editingId) {
   const name = String(draft.name ?? "").trim()
   const sku = String(draft.sku ?? "").trim()
   const supplier = String(draft.supplier ?? "").trim()
+  const location = String(draft.location ?? "").trim()
   const description = String(draft.description ?? "").trim()
 
   if (!name) errors.name = "Enter a product name."
@@ -88,6 +90,8 @@ export function validateProduct(draft, products, editingId) {
   if (!supplier) errors.supplier = "Enter a supplier."
   else if (supplier.length > 80) errors.supplier = "Use 80 characters or fewer."
 
+  if (location.length > 80) errors.location = "Use 80 characters or fewer."
+
   const minStock = parseWholeNumber(draft.minStock)
   if (minStock === null) errors.minStock = "Enter a whole number, 0 or higher."
   else if (minStock > 1000000) errors.minStock = "Enter a minimum of 1,000,000 or less."
@@ -96,7 +100,7 @@ export function validateProduct(draft, products, editingId) {
 
   return {
     errors,
-    value: hasErrors(errors) ? null : { name, sku, supplier, description, categoryId: draft.categoryId, quantity, unitCost, unitPrice, minStock },
+    value: hasErrors(errors) ? null : { name, sku, supplier, location, description, categoryId: draft.categoryId, quantity, unitCost, unitPrice, minStock },
   }
 }
 
@@ -111,12 +115,16 @@ export function validateMovement(draft, products) {
   const errors = {}
   const product = products.find((item) => item.id === draft.productId)
   if (!product) errors.productId = "Choose a product."
-  if (draft.type !== "addition" && draft.type !== "removal") errors.type = "Choose addition or removal."
+
+  const kindId = draft.kind || inferMovementKind({ type: draft.type, kind: draft.kind })
+  const kind = movementKind(kindId)
+  const type = resolveMovementType(kindId, draft.type)
+  if (!kind || (type !== "addition" && type !== "removal")) errors.kind = "Choose a movement type."
 
   const quantity = parseWholeNumber(draft.quantity)
   if (quantity === null || quantity === 0) errors.quantity = "Enter a whole number greater than 0."
   else if (quantity > 1000000) errors.quantity = "Enter a quantity of 1,000,000 or less."
-  else if (product && draft.type === "removal" && quantity > product.quantity) {
+  else if (product && type === "removal" && quantity > product.quantity) {
     errors.quantity = product.quantity === 0
       ? "This product is already out of stock."
       : `Only ${product.quantity} on hand. Enter ${product.quantity} or less.`
@@ -129,11 +137,11 @@ export function validateMovement(draft, products) {
   if (!reason) errors.reason = "Enter a reason for this movement."
   else if (reason.length > 160) errors.reason = "Use 160 characters or fewer."
 
-  const nextQuantity = !hasErrors(errors) ? getNextQuantity(product, draft.type, quantity) : null
+  const nextQuantity = !hasErrors(errors) ? getNextQuantity(product, type, quantity) : null
 
   return {
     errors,
-    value: hasErrors(errors) ? null : { product, type: draft.type, quantity, date, reason, nextQuantity },
+    value: hasErrors(errors) ? null : { product, type, kind: kindId, quantity, date, reason, nextQuantity },
   }
 }
 
@@ -162,9 +170,10 @@ export function validateSettings(draft) {
   if (!businessName) errors.businessName = "Enter a business name."
   else if (businessName.length > 60) errors.businessName = "Use 60 characters or fewer."
   if (!CURRENCIES.some((item) => item.code === draft.currency)) errors.currency = "Choose a currency."
+  const lowStockDigest = draft.lowStockDigest !== false
   return {
     errors,
-    value: hasErrors(errors) ? null : { businessName, currency: draft.currency },
+    value: hasErrors(errors) ? null : { businessName, currency: draft.currency, lowStockDigest },
   }
 }
 
@@ -180,6 +189,7 @@ export function buildProducts(products, categories) {
         ...product,
         unitCost,
         unitPrice,
+        location: product.location ?? "",
         description: product.description ?? "",
         categoryName: names.get(product.categoryId) ?? "Uncategorized",
         status: getStockStatus(product),

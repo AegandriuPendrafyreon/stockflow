@@ -31,6 +31,7 @@ create table if not exists public.products (
   unit_price numeric(12, 2) not null check (unit_price >= 0),
   supplier text not null,
   min_stock integer not null check (min_stock >= 0),
+  location text not null default '',
   description text not null default '',
   created_at timestamptz not null default now()
 );
@@ -42,6 +43,7 @@ create table if not exists public.movements (
   product_name text not null,
   sku text not null,
   type text not null check (type in ('addition', 'removal')),
+  kind text not null default 'receipt' check (kind in ('receipt', 'sale', 'return', 'adjustment_in', 'adjustment_out')),
   quantity integer not null check (quantity > 0),
   reason text not null,
   movement_date date not null,
@@ -58,6 +60,7 @@ create index if not exists products_user_idx on public.products (user_id);
 create index if not exists movements_user_idx on public.movements (user_id, movement_date desc);
 
 alter table public.profiles add column if not exists setup_complete boolean not null default false;
+alter table public.profiles add column if not exists low_stock_digest boolean not null default true;
 
 alter table public.products add column if not exists unit_cost numeric(12, 2);
 update public.products set unit_cost = unit_price where unit_cost is null;
@@ -65,6 +68,20 @@ alter table public.products alter column unit_cost set default 0;
 alter table public.products alter column unit_cost set not null;
 alter table public.products drop constraint if exists products_unit_cost_check;
 alter table public.products add constraint products_unit_cost_check check (unit_cost >= 0);
+
+alter table public.products add column if not exists location text;
+update public.products set location = '' where location is null;
+alter table public.products alter column location set default '';
+alter table public.products alter column location set not null;
+
+alter table public.movements add column if not exists kind text;
+update public.movements
+set kind = case when type = 'removal' then 'sale' else 'receipt' end
+where kind is null;
+alter table public.movements alter column kind set default 'receipt';
+alter table public.movements drop constraint if exists movements_kind_check;
+alter table public.movements add constraint movements_kind_check
+  check (kind in ('receipt', 'sale', 'return', 'adjustment_in', 'adjustment_out'));
 
 -- Row Level Security: the database itself rejects rows that belong to someone else.
 alter table public.profiles enable row level security;
@@ -120,7 +137,8 @@ create or replace function public.record_stock_movement(
   p_type text,
   p_quantity integer,
   p_date date,
-  p_reason text
+  p_reason text,
+  p_kind text default null
 )
 returns jsonb
 language plpgsql
@@ -131,9 +149,24 @@ declare
   v_product public.products%rowtype;
   v_next integer;
   v_movement public.movements%rowtype;
+  v_kind text;
 begin
   if p_type not in ('addition', 'removal') then
     raise exception 'Choose addition or removal.';
+  end if;
+
+  v_kind := coalesce(
+    nullif(btrim(p_kind), ''),
+    case when p_type = 'removal' then 'sale' else 'receipt' end
+  );
+
+  if v_kind not in ('receipt', 'sale', 'return', 'adjustment_in', 'adjustment_out') then
+    raise exception 'Choose a valid movement kind.';
+  end if;
+
+  if (v_kind in ('receipt', 'return', 'adjustment_in') and p_type <> 'addition')
+     or (v_kind in ('sale', 'adjustment_out') and p_type <> 'removal') then
+    raise exception 'Movement kind does not match addition or removal.';
   end if;
 
   if p_quantity is null or p_quantity <= 0 then
@@ -181,14 +214,15 @@ begin
   set quantity = v_next
   where id = v_product.id;
 
-  insert into public.movements (product_id, product_name, sku, type, quantity, reason, movement_date)
-  values (v_product.id, v_product.name, v_product.sku, p_type, p_quantity, btrim(p_reason), p_date)
+  insert into public.movements (product_id, product_name, sku, type, kind, quantity, reason, movement_date)
+  values (v_product.id, v_product.name, v_product.sku, p_type, v_kind, p_quantity, btrim(p_reason), p_date)
   returning * into v_movement;
 
   return jsonb_build_object(
     'next_quantity', v_next,
     'product_name', v_product.name,
     'type', p_type,
+    'kind', v_kind,
     'quantity', p_quantity,
     'movement_id', v_movement.id
   );
@@ -197,7 +231,9 @@ $$;
 
 revoke all on function public.record_stock_movement(uuid, text, integer, date, text) from public;
 revoke all on function public.record_stock_movement(uuid, text, integer, date, text) from anon;
-grant execute on function public.record_stock_movement(uuid, text, integer, date, text) to authenticated;
+revoke all on function public.record_stock_movement(uuid, text, integer, date, text, text) from public;
+revoke all on function public.record_stock_movement(uuid, text, integer, date, text, text) from anon;
+grant execute on function public.record_stock_movement(uuid, text, integer, date, text, text) to authenticated;
 
 -- Quantity changes and movement rows are allowed only while a trusted function
 -- has set one of these transaction-local flags.
@@ -350,7 +386,7 @@ begin
     end if;
 
     insert into public.products (
-      user_id, category_id, name, sku, quantity, unit_cost, unit_price, supplier, min_stock, description
+      user_id, category_id, name, sku, quantity, unit_cost, unit_price, supplier, min_stock, location, description
     )
     values (
       uid,
@@ -362,6 +398,7 @@ begin
       least(greatest(coalesce((product ->> 'unit_price')::numeric, 0), 0), 1000000),
       left(btrim(coalesce(product ->> 'supplier', '')), 80),
       least(greatest(coalesce((product ->> 'min_stock')::integer, 0), 0), 1000000),
+      left(coalesce(product ->> 'location', ''), 80),
       left(coalesce(product ->> 'description', ''), 280)
     );
   end loop;
@@ -376,7 +413,7 @@ begin
     limit 1;
 
     insert into public.movements (
-      user_id, product_id, product_name, sku, type, quantity, reason, movement_date, created_at
+      user_id, product_id, product_name, sku, type, kind, quantity, reason, movement_date, created_at
     )
     values (
       uid,
@@ -384,6 +421,11 @@ begin
       left(btrim(coalesce(movement ->> 'product_name', '')), 80),
       left(btrim(coalesce(movement ->> 'sku', '')), 40),
       case when movement ->> 'type' = 'removal' then 'removal' else 'addition' end,
+      case
+        when movement ->> 'kind' in ('receipt', 'sale', 'return', 'adjustment_in', 'adjustment_out') then movement ->> 'kind'
+        when movement ->> 'type' = 'removal' then 'sale'
+        else 'receipt'
+      end,
       least(greatest(coalesce((movement ->> 'quantity')::integer, 1), 1), 1000000),
       left(btrim(coalesce(movement ->> 'reason', '')), 160),
       coalesce((movement ->> 'movement_date')::date, current_date),

@@ -58,6 +58,7 @@ export default function Assistant({ onClose, onNavigate }) {
     const saved = await inventory.recordMovement({
       productId: next.productId,
       type: next.type,
+      kind: next.kind || (next.type === "removal" ? "sale" : "receipt"),
       quantity: String(next.quantity),
       date: next.date,
       reason: next.reason,
@@ -68,8 +69,8 @@ export default function Assistant({ onClose, onNavigate }) {
       push("assistant", message)
       return
     }
-    const verb = saved.type === "addition" ? "addition" : "removal"
-    push("assistant", `Recorded a stock ${verb} of ${formatNumber(saved.quantity)} for ${saved.productName}. New quantity: ${formatNumber(saved.nextQuantity)}.`)
+    const verb = saved.kind || (saved.type === "addition" ? "receipt" : "sale")
+    push("assistant", `Recorded a ${String(verb).replaceAll("_", " ")} of ${formatNumber(saved.quantity)} for ${saved.productName}. New quantity: ${formatNumber(saved.nextQuantity)}.`)
     setPending(null)
     setSuggestions(["Show recent movements", "What's low?"])
   }

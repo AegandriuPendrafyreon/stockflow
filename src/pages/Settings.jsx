@@ -125,6 +125,14 @@ export default function Settings() {
               ))}
             </select>
           </Field>
+          <label className="auth-check">
+            <input
+              type="checkbox"
+              checked={draft.lowStockDigest !== false}
+              onChange={(event) => change("lowStockDigest", event.target.checked)}
+            />
+            <span>Show a low-stock digest once a day when anything is at or below minimum.</span>
+          </label>
           <div className="modal-actions left">
             <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving..." : "Save settings"}</button>
           </div>

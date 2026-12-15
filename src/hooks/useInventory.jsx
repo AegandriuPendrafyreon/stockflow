@@ -36,19 +36,21 @@ const EMPTY = {
   products: [],
   categories: [],
   movements: [],
-  settings: { businessName: "", currency: "USD", setupComplete: false },
+  settings: { businessName: "", currency: "USD", setupComplete: false, lowStockDigest: true },
 }
 
 function withSetupFlag(value, current, requested) {
   return {
     ...value,
     setupComplete: requested === true ? true : current.setupComplete === true,
+    lowStockDigest: value.lowStockDigest !== false,
   }
 }
 
 export const DEFAULT_FILTERS = {
   search: "",
   categoryId: "all",
+  location: "all",
   status: "all",
 }
 
@@ -98,6 +100,7 @@ function LocalInventoryProvider({ children }) {
         productName: product.name,
         sku: product.sku,
         type: "addition",
+        kind: "receipt",
         quantity: validation.value.quantity,
         reason: OPENING_STOCK_REASON,
         date: todayInputValue(),
@@ -141,7 +144,7 @@ function LocalInventoryProvider({ children }) {
   async function recordMovement(draft) {
     const validation = validateMovement(draft, dataRef.current.products)
     if (!validation.value) return { ok: false, errors: validation.errors }
-    const { product, type, quantity, date, reason, nextQuantity } = validation.value
+    const { product, type, kind, quantity, date, reason, nextQuantity } = validation.value
     commit({
       ...dataRef.current,
       products: dataRef.current.products.map((item) => (item.id === product.id ? { ...item, quantity: nextQuantity } : item)),
@@ -153,6 +156,7 @@ function LocalInventoryProvider({ children }) {
           productName: product.name,
           sku: product.sku,
           type,
+          kind,
           quantity,
           reason,
           date,
@@ -160,7 +164,7 @@ function LocalInventoryProvider({ children }) {
         },
       ],
     })
-    return { ok: true, productName: product.name, type, quantity, nextQuantity }
+    return { ok: true, productName: product.name, type, kind, quantity, nextQuantity }
   }
 
   async function addCategory(draft) {
@@ -228,6 +232,7 @@ function LocalInventoryProvider({ children }) {
         unitPrice: row.unitPrice,
         supplier: row.supplier,
         minStock: row.minStock,
+        location: row.location,
         description: row.description,
       })
       if (!saved.ok) {

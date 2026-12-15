@@ -117,8 +117,16 @@ function parseMovement(text) {
   if (!match) return null
   const verb = match[1]
   const type = ["remove", "sell", "sold", "issue", "ship"].includes(verb) ? "removal" : "addition"
+  const kind = ["sell", "sold"].includes(verb)
+    ? "sale"
+    : ["remove", "issue", "ship"].includes(verb)
+      ? "adjustment_out"
+      : ["receive", "received", "restock"].includes(verb)
+        ? "receipt"
+        : "receipt"
   return {
     type,
+    kind,
     quantity: Number(match[2]),
     query: match[3].trim(),
     reason: (match[4] || (type === "addition" ? "Received with the assistant" : "Issued with the assistant")).slice(0, 160),
@@ -147,14 +155,15 @@ function movementReply(parsed, products) {
     return { reply, suggestions: [`Show ${product.sku}`] }
   }
   const next = parsed.type === "addition" ? product.quantity + parsed.quantity : product.quantity - parsed.quantity
-  const verb = parsed.type === "addition" ? "addition" : "removal"
+  const verb = parsed.kind || (parsed.type === "addition" ? "receipt" : "sale")
   return {
-    reply: `Record a stock ${verb} of ${formatNumber(parsed.quantity)} for ${product.name}? ${formatNumber(product.quantity)} on hand becomes ${formatNumber(next)}. Reason: ${parsed.reason}.`,
+    reply: `Record a ${verb.replaceAll("_", " ")} of ${formatNumber(parsed.quantity)} for ${product.name}? ${formatNumber(product.quantity)} on hand becomes ${formatNumber(next)}. Reason: ${parsed.reason}.`,
     suggestions: ["Confirm", "Cancel"],
     pending: {
       productId: product.id,
       productName: product.name,
       type: parsed.type,
+      kind: parsed.kind || (parsed.type === "addition" ? "receipt" : "sale"),
       quantity: parsed.quantity,
       date: todayInputValue(),
       reason: parsed.reason,

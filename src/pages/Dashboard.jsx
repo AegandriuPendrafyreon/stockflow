@@ -7,6 +7,7 @@ import StatusBadge from "../components/StatusBadge.jsx"
 import { DEFAULT_FILTERS, useInventory } from "../hooks/useInventory.jsx"
 import { buildBookSeries } from "../utils/bookSeries.js"
 import { formatMoney, formatNumber, formatShare, formatDate } from "../utils/format.js"
+import { movementKindLabel } from "../utils/movements.js"
 
 export default function Dashboard({ onNavigate }) {
   const { products, movements, stats, alerts, categorySummaries, settings, updateFilters } = useInventory()
@@ -51,7 +52,7 @@ export default function Dashboard({ onNavigate }) {
                   </span>
                   <div>
                     <strong>{movement.productName}</strong>
-                    <p>{movement.reason}</p>
+                    <p>{movementKindLabel(movement)} · {movement.reason}</p>
                   </div>
                   <div className="movement-meta">
                     <span className={movement.type === "addition" ? "qty-up" : "qty-down"}>
