@@ -8,7 +8,7 @@ import { useInventory } from "../hooks/useInventory.jsx"
 import { formatMoney, formatNumber } from "../utils/format.js"
 
 export default function Categories() {
-  const { categorySummaries, addCategory, updateCategory, deleteCategory, settings } = useInventory()
+  const { categorySummaries, addCategory, updateCategory, deleteCategory, settings, canWriteCatalog } = useInventory()
   const [editor, setEditor] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [notice, setNotice] = useState("")
@@ -50,12 +50,18 @@ export default function Categories() {
             <h2>Categories</h2>
             <p>Products keep their category even if you rename it.</p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={() => setEditor({ category: null })}>
-            <Plus size={16} /> Add category
-          </button>
+          {canWriteCatalog ? (
+            <button type="button" className="btn btn-primary" onClick={() => setEditor({ category: null })}>
+              <Plus size={16} /> Add category
+            </button>
+          ) : null}
         </div>
         {categorySummaries.length === 0 ? (
-          <EmptyState title="No categories yet" message="Add a category such as Electronics or Office Supplies." action={<button type="button" className="btn btn-primary" onClick={() => setEditor({ category: null })}>Add category</button>} />
+          <EmptyState
+            title="No categories yet"
+            message={canWriteCatalog ? "Add a category such as Electronics or Office Supplies." : "This desk has no categories yet."}
+            action={canWriteCatalog ? <button type="button" className="btn btn-primary" onClick={() => setEditor({ category: null })}>Add category</button> : null}
+          />
         ) : (
           <div className="table-wrap">
             <table className="data-table stack">
@@ -81,14 +87,18 @@ export default function Categories() {
                     <td data-label="Units">{formatNumber(category.units)}</td>
                     <td data-label="Inventory value">{formatMoney(category.value, settings.currency)}</td>
                     <td data-label="Actions">
-                      <div className="row-actions">
-                        <button type="button" className="icon-button" aria-label={`Edit ${category.name}`} onClick={() => setEditor({ category })}>
-                          <Pencil size={15} />
-                        </button>
-                        <button type="button" className="icon-button danger" aria-label={`Delete ${category.name}`} onClick={() => requestDelete(category)}>
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
+                      {canWriteCatalog ? (
+                        <div className="row-actions">
+                          <button type="button" className="icon-button" aria-label={`Edit ${category.name}`} onClick={() => setEditor({ category })}>
+                            <Pencil size={15} />
+                          </button>
+                          <button type="button" className="icon-button danger" aria-label={`Delete ${category.name}`} onClick={() => requestDelete(category)}>
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="muted-copy">View</span>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -58,8 +58,15 @@ function Shell() {
 }
 
 function Entry() {
-  const { settings, products, categories } = useInventory()
-  if (settings.setupComplete !== true && products.length === 0 && categories.length === 0) return <Onboarding />
+  const { settings, products, categories, desk } = useInventory()
+  if (
+    desk?.isOwner !== false
+    && settings.setupComplete !== true
+    && products.length === 0
+    && categories.length === 0
+  ) {
+    return <Onboarding />
+  }
   return <Shell />
 }
 

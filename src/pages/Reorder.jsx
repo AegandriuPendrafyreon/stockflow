@@ -12,7 +12,7 @@ import { shortfall } from "../utils/inventory.js"
 import { digestMailto } from "../utils/movements.js"
 
 export default function Reorder({ onNavigate }) {
-  const { alerts, recordMovement, settings } = useInventory()
+  const { alerts, recordMovement, settings, canWriteMovements } = useInventory()
   const [qtys, setQtys] = useState({})
   const [busyId, setBusyId] = useState("")
   const [notice, setNotice] = useState("")
@@ -58,6 +58,10 @@ export default function Reorder({ onNavigate }) {
   }
 
   async function receive(row) {
+    if (!canWriteMovements) {
+      setError("Your role can view reorder needs but not receive stock.")
+      return
+    }
     setBusyId(row.product.id)
     setError("")
     const result = await recordMovement({
@@ -149,21 +153,31 @@ export default function Reorder({ onNavigate }) {
                       <td data-label="On hand">{formatNumber(row.product.quantity)}</td>
                       <td data-label="Needed">{formatNumber(shortfall(row.product) || row.suggested)}</td>
                       <td data-label="Receive">
-                        <label className="sr-only" htmlFor={`qty-${row.product.id}`}>Quantity for {row.product.name}</label>
-                        <input
-                          id={`qty-${row.product.id}`}
-                          className="qty-input"
-                          inputMode="numeric"
-                          value={qtys[row.product.id] ?? String(row.suggested)}
-                          onChange={(event) => setQtys((current) => ({ ...current, [row.product.id]: event.target.value }))}
-                        />
+                        {canWriteMovements ? (
+                          <>
+                            <label className="sr-only" htmlFor={`qty-${row.product.id}`}>Quantity for {row.product.name}</label>
+                            <input
+                              id={`qty-${row.product.id}`}
+                              className="qty-input"
+                              inputMode="numeric"
+                              value={qtys[row.product.id] ?? String(row.suggested)}
+                              onChange={(event) => setQtys((current) => ({ ...current, [row.product.id]: event.target.value }))}
+                            />
+                          </>
+                        ) : (
+                          formatNumber(row.suggested)
+                        )}
                       </td>
                       <td data-label="Cost">{formatMoney(row.cost, currency)}</td>
                       <td data-label="Status"><StatusBadge status={row.product.status} /></td>
                       <td data-label="Action">
-                        <button type="button" className="btn btn-primary" disabled={busyId === row.product.id} onClick={() => receive(row)}>
-                          {busyId === row.product.id ? "Saving..." : "Receive"}
-                        </button>
+                        {canWriteMovements ? (
+                          <button type="button" className="btn btn-primary" disabled={busyId === row.product.id} onClick={() => receive(row)}>
+                            {busyId === row.product.id ? "Saving..." : "Receive"}
+                          </button>
+                        ) : (
+                          <span className="muted-copy">View</span>
+                        )}
                       </td>
                     </tr>
                   ))}

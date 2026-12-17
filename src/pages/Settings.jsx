@@ -3,12 +3,23 @@ import { LogOut, RotateCcw, Trash2 } from "lucide-react"
 import ConfirmDialog from "../components/ConfirmDialog.jsx"
 import Field from "../components/Field.jsx"
 import Notice from "../components/Notice.jsx"
+import TeamPanel from "../components/TeamPanel.jsx"
 import { useAuth } from "../hooks/useAuth.jsx"
 import { useInventory } from "../hooks/useInventory.jsx"
 import { CURRENCIES } from "../utils/inventory.js"
+import { roleLabel } from "../utils/roles.js"
 
 export default function Settings() {
-  const { settings, products, updateSettings, resetData } = useInventory()
+  const {
+    settings,
+    products,
+    desk,
+    role,
+    canManageWorkspaceSettings,
+    canDangerousOwnerActions,
+    updateSettings,
+    resetData,
+  } = useInventory()
   const { session, signOut, updatePassword, deleteAccount } = useAuth()
   const [draft, setDraft] = useState(settings)
   const [errors, setErrors] = useState({})
@@ -35,6 +46,10 @@ export default function Settings() {
 
   async function save(event, force = false) {
     event?.preventDefault()
+    if (!canManageWorkspaceSettings) {
+      setErrors({ form: "Only owners and admins can change workspace settings." })
+      return
+    }
     if (!force && draft.currency !== settings.currency && products.length > 0) {
       setConfirmingCurrency(true)
       return
@@ -99,7 +114,11 @@ export default function Settings() {
           <div className="panel-header">
             <div>
               <h2>Account</h2>
-              <p>Signed in as {session.user.email}. Inventory is stored with this account.</p>
+              <p>
+                Signed in as {session.user.email}.
+                {" "}Role on this desk: {roleLabel(role)}.
+                {desk?.isOwner ? " This is your desk." : " You are on a shared desk."}
+              </p>
             </div>
           </div>
           <button type="button" className="btn btn-secondary" onClick={signOut}>
@@ -107,19 +126,35 @@ export default function Settings() {
           </button>
         </section>
       ) : null}
+      {session ? <TeamPanel onNotice={setNotice} /> : null}
       <section className="panel">
         <div className="panel-header">
           <div>
             <h2>Workspace</h2>
-            <p>These details appear in the sidebar and on money amounts.</p>
+            <p>
+              {canManageWorkspaceSettings
+                ? "These details appear in the sidebar and on money amounts."
+                : "View-only and count roles cannot change workspace settings."}
+            </p>
           </div>
         </div>
         <form onSubmit={save} noValidate className="settings-form">
           <Field id="business-name" label="Business name" error={errors.businessName}>
-            <input id="business-name" value={draft.businessName} maxLength={60} onChange={(event) => change("businessName", event.target.value)} />
+            <input
+              id="business-name"
+              value={draft.businessName}
+              maxLength={60}
+              disabled={!canManageWorkspaceSettings}
+              onChange={(event) => change("businessName", event.target.value)}
+            />
           </Field>
           <Field id="currency" label="Currency" error={errors.currency} hint="Changing currency relabels prices. It does not convert them.">
-            <select id="currency" value={draft.currency} onChange={(event) => change("currency", event.target.value)}>
+            <select
+              id="currency"
+              value={draft.currency}
+              disabled={!canManageWorkspaceSettings}
+              onChange={(event) => change("currency", event.target.value)}
+            >
               {CURRENCIES.map((currency) => (
                 <option key={currency.code} value={currency.code}>{currency.label}</option>
               ))}
@@ -129,13 +164,16 @@ export default function Settings() {
             <input
               type="checkbox"
               checked={draft.lowStockDigest !== false}
+              disabled={!canManageWorkspaceSettings}
               onChange={(event) => change("lowStockDigest", event.target.checked)}
             />
             <span>Show a low-stock digest once a day when anything is at or below minimum.</span>
           </label>
-          <div className="modal-actions left">
-            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving..." : "Save settings"}</button>
-          </div>
+          {canManageWorkspaceSettings ? (
+            <div className="modal-actions left">
+              <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving..." : "Save settings"}</button>
+            </div>
+          ) : null}
         </form>
       </section>
       {session ? (
@@ -160,18 +198,20 @@ export default function Settings() {
           </form>
         </section>
       ) : null}
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <h2>Demo catalog</h2>
-            <p>Loads the Northwind sample and replaces your products, categories, and movements. Your business name stays as it is.</p>
+      {canDangerousOwnerActions ? (
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2>Demo catalog</h2>
+              <p>Loads the Northwind sample and replaces your products, categories, and movements. Your business name stays as it is.</p>
+            </div>
           </div>
-        </div>
-        <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)}>
-          <RotateCcw size={16} /> Load demo catalog
-        </button>
-      </section>
-      {session ? (
+          <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)}>
+            <RotateCcw size={16} /> Load demo catalog
+          </button>
+        </section>
+      ) : null}
+      {session && canDangerousOwnerActions ? (
         <section className="panel">
           <div className="panel-header">
             <div>

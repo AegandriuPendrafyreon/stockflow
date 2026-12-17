@@ -143,6 +143,13 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 
+.brand-text .desk-role {
+  margin-top: 2px;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: #8a8a8a;
+}
+
 .nav-label {
   margin: 8px 10px;
   color: #6e6e6e;
@@ -1037,6 +1044,37 @@ button { cursor: pointer; }
   gap: 14px;
   max-width: 460px;
   padding: 8px 18px 18px;
+}
+
+.team-invite { max-width: 520px; }
+
+.team-desks,
+.team-link {
+  display: grid;
+  gap: 10px;
+  padding: 0 18px 16px;
+}
+
+.team-link code {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: #0c0c0c;
+  color: #d8d8d8;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.row-actions.wrap {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.muted-copy {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.78rem;
 }
 
 .connection-ok { margin: 0; color: var(--up); font-weight: 600; }

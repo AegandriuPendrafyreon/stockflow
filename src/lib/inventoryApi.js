@@ -2,7 +2,15 @@ import { createSampleState } from "../data/sampleData.js"
 import { todayInputValue } from "../utils/format.js"
 import { validateCategory, validateProduct } from "../utils/inventory.js"
 import { OPENING_STOCK_REASON, productInsertRow, productUpdateRow } from "../utils/productWrite.js"
+import { clearInviteFromUrl, getPreferredDeskOwner, readInviteToken, setPreferredDeskOwner } from "../utils/roles.js"
+import { acceptInvite, listMyMemberships } from "./teamApi.js"
 import { supabase } from "./supabase.js"
+
+let deskContext = { ownerId: "", role: "owner" }
+
+export function getDeskContext() {
+  return deskContext
+}
 
 function friendlyError(error) {
   const message = error?.message || "Something went wrong. Try again."
@@ -89,20 +97,56 @@ async function ensureProfile() {
   return { ok: true }
 }
 
-export async function loadWorkspace() {
-  const { data: profile, error: profileError } = await supabase.from("profiles").select("*").maybeSingle()
-  if (profileError) return failure(profileError)
+async function resolveDesk(user) {
+  let inviteNotice = ""
+  const token = readInviteToken()
+  if (token) {
+    const accepted = await acceptInvite(token)
+    clearInviteFromUrl()
+    if (accepted.ok) {
+      setPreferredDeskOwner(accepted.ownerId)
+      deskContext = { ownerId: accepted.ownerId, role: accepted.role || "view" }
+      return { ...deskContext, inviteNotice: "" }
+    }
+    inviteNotice = accepted.error || "Could not accept that invite."
+  }
 
-  if (!profile) {
+  const memberships = await listMyMemberships(user.id)
+  const active = memberships.ok ? memberships.memberships : []
+  const preferred = getPreferredDeskOwner()
+
+  if (preferred && preferred !== user.id) {
+    const chosen = active.find((item) => item.ownerId === preferred)
+    if (chosen) {
+      deskContext = { ownerId: chosen.ownerId, role: chosen.role }
+      setPreferredDeskOwner(chosen.ownerId)
+      return { ...deskContext, inviteNotice }
+    }
+  }
+
+  deskContext = { ownerId: user.id, role: "owner" }
+  setPreferredDeskOwner(user.id)
+  return { ...deskContext, inviteNotice }
+}
+
+export async function loadWorkspace() {
+  const user = await currentUser()
+  if (!user) return { ok: false, error: "Sign in again." }
+
+  const ownProfile = await supabase.from("profiles").select("*").eq("user_id", user.id).maybeSingle()
+  if (ownProfile.error) return failure(ownProfile.error)
+  if (!ownProfile.data) {
     const created = await ensureProfile()
     if (!created.ok) return created
   }
 
+  const desk = await resolveDesk(user)
+
   const [categories, products, movements, settings] = await Promise.all([
-    supabase.from("categories").select("*"),
-    supabase.from("products").select("*"),
-    supabase.from("movements").select("*"),
-    supabase.from("profiles").select("*").maybeSingle(),
+    supabase.from("categories").select("*").eq("user_id", desk.ownerId),
+    supabase.from("products").select("*").eq("user_id", desk.ownerId),
+    supabase.from("movements").select("*").eq("user_id", desk.ownerId),
+    supabase.from("profiles").select("*").eq("user_id", desk.ownerId).maybeSingle(),
   ])
 
   const firstError = categories.error || products.error || movements.error || settings.error
@@ -111,17 +155,21 @@ export async function loadWorkspace() {
 
   return {
     ok: true,
+    inviteNotice: desk.inviteNotice || "",
     data: {
       categories: categories.data.map(toCategory),
       products: products.data.map(toProduct),
       movements: movements.data.map(toMovement),
       settings: toSettings(settings.data),
+      desk: { ownerId: desk.ownerId, role: desk.role, isOwner: desk.ownerId === user.id },
     },
   }
 }
 
 export async function createCategory(value) {
+  const ownerId = deskContext.ownerId || (await currentUser())?.id
   const { data, error } = await supabase.from("categories").insert({
+    user_id: ownerId,
     name: value.name,
     description: value.description,
   }).select("id, name, description").single()
@@ -145,14 +193,15 @@ export async function removeCategory(id) {
 }
 
 async function writeProduct(mode, payload, id) {
+  const row = mode === "insert"
+    ? { ...payload, user_id: payload.user_id || deskContext.ownerId }
+    : payload
   const query = mode === "insert"
-    ? supabase.from("products").insert(payload).select("id").single()
-    : supabase.from("products").update(payload).eq("id", id)
+    ? supabase.from("products").insert(row).select("id").single()
+    : supabase.from("products").update(row).eq("id", id)
   let { data, error } = await query
   if (error && /unit_cost|location|schema cache|column/i.test(error.message || "")) {
-    const { unit_cost: _cost, location: _location, ...rest } = payload
-    const stripped = /location/i.test(error.message || "") ? { ...payload, location: undefined } : rest
-    const clean = Object.fromEntries(Object.entries(stripped).filter(([, value]) => value !== undefined))
+    const clean = { ...row }
     if (/unit_cost/i.test(error.message || "")) delete clean.unit_cost
     if (/location/i.test(error.message || "")) delete clean.location
     const retry = mode === "insert"
@@ -222,24 +271,32 @@ export async function createMovement(value) {
 export async function saveSettings(value) {
   const user = await currentUser()
   if (!user) return { ok: false, error: "Sign in again." }
+  const ownerId = deskContext.ownerId || user.id
   const patch = {
     business_name: value.businessName,
     currency: value.currency,
   }
   if (value.setupComplete === true) patch.setup_complete = true
   if (typeof value.lowStockDigest === "boolean") patch.low_stock_digest = value.lowStockDigest
-  let { error } = await supabase.from("profiles").update(patch).eq("user_id", user.id)
+  let { error } = await supabase.from("profiles").update(patch).eq("user_id", ownerId)
   if (error && /low_stock_digest|schema cache|column/i.test(error.message || "")) {
     const { low_stock_digest: _digest, ...rest } = patch
-    ;({ error } = await supabase.from("profiles").update(rest).eq("user_id", user.id))
+    ;({ error } = await supabase.from("profiles").update(rest).eq("user_id", ownerId))
   }
   return error ? failure(error) : { ok: true }
 }
 
+export async function switchDesk(ownerId, role = "owner") {
+  deskContext = { ownerId, role }
+  setPreferredDeskOwner(ownerId)
+  return loadWorkspace()
+}
+
 export async function importProducts(drafts) {
-  const { data: categoryRows, error: categoryError } = await supabase.from("categories").select("*")
+  const ownerId = deskContext.ownerId || (await currentUser())?.id
+  const { data: categoryRows, error: categoryError } = await supabase.from("categories").select("*").eq("user_id", ownerId)
   if (categoryError) return failure(categoryError)
-  const { data: productRows, error: productError } = await supabase.from("products").select("*")
+  const { data: productRows, error: productError } = await supabase.from("products").select("*").eq("user_id", ownerId)
   if (productError) return failure(productError)
 
   const categories = categoryRows.map(toCategory)

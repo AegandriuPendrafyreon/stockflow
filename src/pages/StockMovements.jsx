@@ -10,7 +10,7 @@ import { describeMovementProduct } from "../utils/inventory.js"
 import { MOVEMENT_KINDS, inferMovementKind, movementKindLabel } from "../utils/movements.js"
 
 export default function StockMovements({ onNavigate }) {
-  const { products, movements, recordMovement } = useInventory()
+  const { products, movements, recordMovement, canWriteMovements } = useInventory()
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState("")
   const [search, setSearch] = useState("")
@@ -90,25 +90,31 @@ export default function StockMovements({ onNavigate }) {
           <button type="button" className="btn btn-secondary" onClick={exportMovements} disabled={visible.length === 0}>
             <Download size={16} /> Export CSV
           </button>
-          <button
-            type="button"
-            className="btn btn-primary toolbar-end"
-            onClick={() => {
-              if (products.length === 0) {
-                setNotice("Add a product before recording a movement.")
-                return
-              }
-              setOpen(true)
-            }}
-          >
-            <Plus size={16} /> Record movement
-          </button>
+          {canWriteMovements ? (
+            <button
+              type="button"
+              className="btn btn-primary toolbar-end"
+              onClick={() => {
+                if (products.length === 0) {
+                  setNotice("Add a product before recording a movement.")
+                  return
+                }
+                setOpen(true)
+              }}
+            >
+              <Plus size={16} /> Record movement
+            </button>
+          ) : null}
         </div>
         <p className="result-count">Showing {formatNumber(visible.length)} of {formatNumber(movements.length)} movements</p>
         {visible.length === 0 ? (
           <EmptyState
             title={movements.length === 0 ? "No movements yet" : "No matching movements"}
-            message={products.length === 0 ? "Add a product, then record stock coming in or going out." : "Record a receipt or a sale, or clear the search."}
+            message={
+              products.length === 0
+                ? "Add a product, then record stock coming in or going out."
+                : (canWriteMovements ? "Record a receipt or a sale, or clear the search." : "No movements match these filters.")
+            }
             action={products.length === 0 ? <button type="button" className="btn btn-primary" onClick={() => onNavigate("inventory")}>Go to inventory</button> : null}
           />
         ) : (

@@ -18,7 +18,15 @@ import {
   saveCategory,
   saveProduct,
   saveSettings,
+  switchDesk,
 } from "../lib/inventoryApi.js"
+import {
+  canDangerousOwnerActions,
+  canManageTeam,
+  canManageWorkspaceSettings,
+  canWriteCatalog,
+  canWriteMovements,
+} from "../utils/roles.js"
 import {
   buildAlerts,
   buildCategorySummaries,
@@ -37,6 +45,7 @@ const EMPTY = {
   categories: [],
   movements: [],
   settings: { businessName: "", currency: "USD", setupComplete: false, lowStockDigest: true },
+  desk: { ownerId: "", role: "owner", isOwner: true },
 }
 
 function withSetupFlag(value, current, requested) {
@@ -252,11 +261,19 @@ function LocalInventoryProvider({ children }) {
     return { ok: true }
   }
 
+  const desk = data.desk || EMPTY.desk
   const value = {
     products,
     categories,
     movements,
     settings: data.settings,
+    desk,
+    role: desk.role || "owner",
+    canWriteCatalog: canWriteCatalog(desk.role || "owner"),
+    canWriteMovements: canWriteMovements(desk.role || "owner"),
+    canManageTeam: canManageTeam(desk.role || "owner"),
+    canManageWorkspaceSettings: canManageWorkspaceSettings(desk.role || "owner"),
+    canDangerousOwnerActions: canDangerousOwnerActions(desk.role || "owner"),
     stats,
     alerts,
     categorySummaries,
@@ -273,6 +290,7 @@ function LocalInventoryProvider({ children }) {
     updateSettings,
     importProducts,
     resetData,
+    switchDesk: async () => ({ ok: true }),
   }
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>
@@ -294,6 +312,7 @@ function RemoteInventoryProvider({ children }) {
       if (result.ok) {
         dataRef.current = result.data
         setData(result.data)
+        if (result.inviteNotice) setWarning(result.inviteNotice)
       } else {
         setLoadError(result.error)
       }
@@ -450,11 +469,30 @@ function RemoteInventoryProvider({ children }) {
     )
   }
 
+  const desk = data.desk || EMPTY.desk
+  const role = desk.role || "owner"
+
+  async function changeDesk(ownerId, nextRole = "owner") {
+    const result = await switchDesk(ownerId, nextRole)
+    if (!result.ok) return result
+    commit(result.data)
+    setFilters(DEFAULT_FILTERS)
+    setWarning("")
+    return { ok: true }
+  }
+
   const value = {
     products,
     categories,
     movements,
     settings: data.settings,
+    desk,
+    role,
+    canWriteCatalog: canWriteCatalog(role),
+    canWriteMovements: canWriteMovements(role),
+    canManageTeam: canManageTeam(role),
+    canManageWorkspaceSettings: canManageWorkspaceSettings(role),
+    canDangerousOwnerActions: canDangerousOwnerActions(role),
     stats,
     alerts,
     categorySummaries,
@@ -471,6 +509,7 @@ function RemoteInventoryProvider({ children }) {
     updateSettings,
     importProducts,
     resetData,
+    switchDesk: changeDesk,
   }
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>

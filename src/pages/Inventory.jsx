@@ -12,7 +12,18 @@ import { formatMoney, formatNumber } from "../utils/format.js"
 import { matchesStatus } from "../utils/inventory.js"
 
 export default function Inventory({ onNavigate }) {
-  const { products, categories, filters, updateFilters, addProduct, updateProduct, deleteProduct, importProducts, settings } = useInventory()
+  const {
+    products,
+    categories,
+    filters,
+    updateFilters,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+    importProducts,
+    settings,
+    canWriteCatalog,
+  } = useInventory()
   const fileInput = useRef(null)
   const [editor, setEditor] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
@@ -32,6 +43,10 @@ export default function Inventory({ onNavigate }) {
   const filtersActive = filters.search !== "" || filters.categoryId !== "all" || filters.location !== "all" || filters.status !== "all"
 
   function openCreate() {
+    if (!canWriteCatalog) {
+      setNotice("Your role can view the catalog but not change it.")
+      return
+    }
     if (categories.length === 0) {
       setNotice("Create a category before adding a product.")
       return
@@ -157,24 +172,32 @@ export default function Inventory({ onNavigate }) {
           {filtersActive ? (
             <button type="button" className="btn btn-secondary" onClick={() => updateFilters(DEFAULT_FILTERS)}>Clear filters</button>
           ) : null}
-          <button type="button" className="btn btn-secondary" onClick={() => fileInput.current?.click()}>
-            <Upload size={16} /> Import CSV
-          </button>
+          {canWriteCatalog ? (
+            <button type="button" className="btn btn-secondary" onClick={() => fileInput.current?.click()}>
+              <Upload size={16} /> Import CSV
+            </button>
+          ) : null}
           <button type="button" className="btn btn-secondary" onClick={exportProducts} disabled={products.length === 0}>
             <Download size={16} /> Export CSV
           </button>
           <input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={onImport} />
-          <button type="button" className="btn btn-primary toolbar-end" onClick={openCreate}>
-            <Plus size={16} /> Add product
-          </button>
+          {canWriteCatalog ? (
+            <button type="button" className="btn btn-primary toolbar-end" onClick={openCreate}>
+              <Plus size={16} /> Add product
+            </button>
+          ) : null}
         </div>
         <p className="result-count">Showing {formatNumber(visible.length)} of {formatNumber(products.length)} products</p>
 
         {visible.length === 0 ? (
           <EmptyState
             title={products.length === 0 ? "No products yet" : "No matching products"}
-            message={products.length === 0 ? "Add your first product to start the catalog." : "Try a different search or clear the filters."}
-            action={products.length === 0 ? <button type="button" className="btn btn-primary" onClick={openCreate}>Add product</button> : null}
+            message={
+              products.length === 0
+                ? (canWriteCatalog ? "Add your first product to start the catalog." : "This desk has no products yet.")
+                : "Try a different search or clear the filters."
+            }
+            action={products.length === 0 && canWriteCatalog ? <button type="button" className="btn btn-primary" onClick={openCreate}>Add product</button> : null}
           />
         ) : (
           <div className="table-wrap">
@@ -211,14 +234,18 @@ export default function Inventory({ onNavigate }) {
                     <td data-label="Location">{product.location || "—"}</td>
                     <td data-label="Stock status"><StatusBadge status={product.status} /></td>
                     <td data-label="Actions">
-                      <div className="row-actions">
-                        <button type="button" className="icon-button" aria-label={`Edit ${product.name}`} onClick={() => setEditor({ product })}>
-                          <Pencil size={15} />
-                        </button>
-                        <button type="button" className="icon-button danger" aria-label={`Delete ${product.name}`} onClick={() => setPendingDelete(product)}>
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
+                      {canWriteCatalog ? (
+                        <div className="row-actions">
+                          <button type="button" className="icon-button" aria-label={`Edit ${product.name}`} onClick={() => setEditor({ product })}>
+                            <Pencil size={15} />
+                          </button>
+                          <button type="button" className="icon-button danger" aria-label={`Delete ${product.name}`} onClick={() => setPendingDelete(product)}>
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="muted-copy">View</span>
+                      )}
                     </td>
                   </tr>
                 ))}

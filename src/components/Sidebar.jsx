@@ -2,6 +2,7 @@ import { ArrowLeftRight, BarChart3, ClipboardList, LayoutDashboard, LogOut, Pack
 import { PAGES } from "../data/navigation.js"
 import { useAuth } from "../hooks/useAuth.jsx"
 import { useInventory } from "../hooks/useInventory.jsx"
+import { roleLabel } from "../utils/roles.js"
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -14,7 +15,7 @@ const ICONS = {
 }
 
 export default function Sidebar({ page, open, onClose }) {
-  const { settings } = useInventory()
+  const { settings, role, desk } = useInventory()
   const { session, signOut } = useAuth()
 
   return (
@@ -26,6 +27,11 @@ export default function Sidebar({ page, open, onClose }) {
         <span className="brand-text">
           <strong>StockFlow</strong>
           <span>{settings.businessName}</span>
+          {session ? (
+            <span className="desk-role">
+              {desk?.isOwner ? "Owner desk" : "Shared desk"} · {roleLabel(role)}
+            </span>
+          ) : null}
         </span>
       </a>
       <p className="nav-label">Menu</p>
